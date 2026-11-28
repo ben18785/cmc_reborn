@@ -53,6 +53,58 @@ def surrogate_evals(r):
     return (r["final"].get("n_solves") or 0) if cfg["methods"][r["method"]].get("lik") == "nre" else 0
 
 
+EXT = os.path.join(os.path.dirname(os.path.abspath(a.fits)), "external")
+
+
+def counts(r):
+    """(simulations, exact per-cell likelihood evaluations, surrogate evaluations, flag) of one fit.
+    Simulations: CMC's forward simulations, or the training simulations of a learned method.
+    Likelihood evaluations: one per cell per parameter value (Bayes with exact likelihood, NPMLE,
+    NPAG). NPAG's count is an upper bound from its cycle log (flag "<="): every cycle evaluates the
+    support after grid expansion, at most (2p + 1) points per support point. nlmixr2 reports none
+    (None)."""
+    m, f = cfg["methods"][r["method"]], r["final"]
+    if m.get("lik") == "nre":
+        return f.get("n_solves_train") or 0, 0, f.get("n_solves") or 0, ""
+    if m["kind"] == "bayes":
+        return 0, f.get("n_solves") or 0, 0, ""
+    if m["kind"] != "external":
+        if f.get("n_solves") is None and r.get("history") and "n_rejuv" in r["history"][-1]:
+            # fits made before the count was recorded, all with a deterministic latent map: one
+            # solve per particle created (the initial draw and every rejuvenation)
+            return r["settings"]["n_particles"] * (1 + r["history"][-1]["n_rejuv"]), 0, 0, ""
+        return f.get("n_solves") or 0, 0, 0, ""
+    if (f.get("n_solves_train") or 0) > 0:
+        return f["n_solves_train"], 0, 0, ""
+    hits = glob.glob(os.path.join(EXT, "*", r["example"], f"{r['method']}_seed{r['seed']}.npz"))
+    if not hits:
+        return None, None, 0, ""
+    z = np.load(hits[0], allow_pickle=True)
+    if "n_lik_evals" in z.files:
+        return 0, int(z["n_lik_evals"]), 0, ""
+    if "cycle_log" in z.files:
+        import csv
+        import io
+        nspp = [int(x["nspp"]) for x in csv.DictReader(io.StringIO(str(z["cycle_log"])))]
+        p = len(r["param_names"])
+        pts = int(z["points"]) + (2 * p + 1) * sum(nspp[:-1])
+        return 0, pts * int(z["n_cells_used"]), 0, "$\\le$"
+    return None, None, 0, ""
+
+
+def count_cells(rs):
+    """table cells: mean simulations, likelihood evaluations, surrogate evaluations over runs"""
+    c = [counts(r) for r in rs]
+    out = []
+    for k in range(3):
+        v = [x[k] for x in c]
+        if any(x is None for x in v):
+            out.append("n/r")
+        else:
+            out.append(c[0][3] + fmt_e(np.mean(v)) if k == 1 and c[0][3] and np.mean(v) > 0 else fmt_e(np.mean(v)))
+    return out
+
+
 def fmt_e(x):
     return f"{x:.1e}" if x and x > 0 else "--"  # -1: not applicable (exact likelihood)
 
@@ -110,7 +162,8 @@ for r in rows:
     ex_rows = [x for x in rows if x["example"] == r["example"]]
     name = f"{r['example']} ({r['dims']})" if r is ex_rows[0] else ""
     tex.append(f"{name} & {LABEL[r['method']]} & {f3(r['ed_theta'])} & {f2(r['fit_rel'])} & "
-               f"{f2(r['hold_rel']) if r['hold_rel'] else '--'} & {f2(r['het'])} \\\\"
+               f"{f2(r['hold_rel']) if r['hold_rel'] else '--'} & {f2(r['het'])} & "
+               f"{fmt_e(np.mean([counts(x)[0] for x in by[(r['example'], r['method'])]]))} & {np.mean(r['secs']) / 60:.1f} \\\\"
                + (" \\addlinespace" if r is ex_rows[-1] and r is not rows[-1] else ""))
 open(os.path.join(a.out, "table.md"), "w").write(
     md + "\nθ energy distance: posterior vs true population (parameters scaled by prior sd). "
@@ -118,8 +171,8 @@ open(os.path.join(a.out, "table.md"), "w").write(
     "between two independent data sets (1 = as good as the data allow). sd ratio: posterior sd / true "
     "sd averaged over parameters that vary across cells. Mean ± sd over seeds.\n")
 open(os.path.join(a.out, "table.tex"), "w").write(
-    "\\begin{tabular}{llrrrr}\n\\toprule\n"
-    "example (dims) & method & $\\theta$ ED & fit ED/floor & held-out ED/floor & sd ratio \\\\\n\\midrule\n"
+    "\\begin{tabular}{llrrrrrr}\n\\toprule\n"
+    "example (dims) & method & $\\theta$ ED & fit ED/floor & held-out ED/floor & sd ratio & simulations & minutes \\\\\n\\midrule\n"
     + "\n".join(tex) + "\n\\bottomrule\n\\end{tabular}\n")
 
 # ---- figure 1: scalar toy, sd of the population over iterations
@@ -378,7 +431,10 @@ SSA_EX = [e for e in cfg["examples"] if cfg["examples"][e].get("experiment") == 
 PRETTY = {"log_delta": "log $\\delta$", "log_gamma": "log $\\gamma$", "log_km0": "log $k m_0$",
           "log_t0": "log $t_0$", "log_offset": "log offset", "log_sigma": "log $\\sigma$", "log_k": "log $k$",
           "log_m0": "log $m_0$", "log_scale": "log scale", "log_RT": "log $R_T$", "log_k1": "log $k_1$", "log_km1": "log $k_{-1}$",
-          "log_kdeg": "log $k_\\mathrm{deg}$", "log_kdegs": "log $k_\\mathrm{degs}$"}
+          "log_kdeg": "log $k_\\mathrm{deg}$", "log_kdegs": "log $k_\\mathrm{degs}$",
+          "log_k2": "log $k_2$", "log_k3": "log $k_3$", "log_g1": "log $\\gamma_1$", "log_g2": "log $\\gamma_2$",
+          "log_g3": "log $\\gamma_3$", "log_kon": "log $k_\\mathrm{on}$", "log_koff": "log $k_\\mathrm{off}$",
+          "log_km": "log $k_m$", "log_gm": "log $\\gamma_m$", "log_kp": "log $k_p$", "log_K": "log $K$"}
 def bayes_summary(BEX, BM, name):
     def quantities(e):
         names = next(by[k][0]["param_names"] for k in by if k[0] == e)
@@ -437,13 +493,13 @@ def bayes_summary(BEX, BM, name):
                 + f"{np.mean([np.mean(r['final']['ed_fit']) for r in rs]):.3f} & "
                 + ("-- & -- & " if point or not n_m else f"{cov_m}/{n_m} & {cov_s}/{n_s} & ")
                 + (f"{np.mean(upper_fixed):.2f}" if upper_fixed else "--")
-                + f" & {fmt_e(np.mean([model_runs(r) for r in rs]))} & {fmt_e(np.mean([surrogate_evals(r) for r in rs]))}"
+                + " & " + " & ".join(count_cells(rs))
                 + f" & {np.mean([r['final']['seconds'] for r in rs]) / 60:.1f} \\\\"
                 + (" \\addlinespace" if m == ms_[-1] and e != BEX[-1] else ""))
     open(os.path.join(a.out, f"{name}.tex"), "w").write(
-        "\\begin{tabular}{llrrrrrrrr}\n\\toprule\n"
+        "\\begin{tabular}{llrrrrrrrrr}\n\\toprule\n"
         "example (blocks$\\times$dims) & method & $\\theta$ ED & data ED & mean covered & sd covered & "
-        "sd of fixed rates & model runs & surrogate evals & minutes \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+        "sd of fixed rates & simulations & likelihood evals & surrogate evals & minutes \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
 
     ncol = max(len(quantities(e)) for e in BEX)
     MKB = {"iter_logistic": "o", "iter_mlp": "P", "bb_logistic": "s", "bb_logistic_ssa": "s", "bayes_gauss": "^",
@@ -482,8 +538,11 @@ def bayes_summary(BEX, BM, name):
     hs = [Line2D([], [], color="k", lw=0.6, ls=":", label="true population sd")] + [
         Line2D([], [], color=COLOR[m], marker=MKB.get(m, "v" if "nre" in m else "s" if m.startswith("bb") else "o"), ms=4, lw=1.6, label=LABEL[m]) for m in BM
         if any((e, m) in by for e in BEX)]
+    hs = [h for i, h in enumerate(hs) if h.get_label() not in [x.get_label() for x in hs[:i]]]
     fig.legend(handles=hs, loc="upper center", ncol=3, fontsize=6.5, frameon=False)
-    fig.tight_layout(rect=(0, 0, 1, 1 - 0.55 / (1.75 * len(BEX) + 0.6)))
+    leg_in = 0.17 * int(np.ceil(len(hs) / 3)) + 0.1  # legend height, inches
+    fig.set_size_inches(fig.get_size_inches()[0], 1.75 * len(BEX) + leg_in)
+    fig.tight_layout(rect=(0, 0, 1, 1 - leg_in / (1.75 * len(BEX) + leg_in)))
     fig.savefig(os.path.join(a.out, f"{name}.pdf"))
     fig.savefig(os.path.join(a.out, f"{name}.png"), dpi=150)
     plt.close(fig)
@@ -520,8 +579,10 @@ if ROB:
     T1 = [m for m in ["iter_logistic_truth", "bayes_gauss_truth", "bayes_gauss_nre_truth",
                       "bayes_gauss_nre_small_truth"] if ("gene_truth", m) in by]
     T2 = [m for m in ["iter_logistic", "iter_mlp", "bb_logistic", "bb_mlp", "bayes_gauss", "bayes_gauss_nre", "bayes_gauss_nre_big", "sourcerer"] + BASELINES if any((e, m) in by for _, e in NS)]
-    fig, axes = plt.subplots(1, 4, figsize=(12.5, 2.9))
-    ax = axes[0]
+    fig, axes = plt.subplots(1, 4 if T1 else 3, figsize=(12.5 if T1 else 9.5, 3.2))
+    axes = list(axes) if T1 else [None] + list(axes)
+    _dummy = None if T1 else plt.figure()
+    ax = axes[0] if T1 else _dummy.add_subplot()
     for m in T1:
         for i, r in enumerate(by[("gene_truth", m)]):
             h = [x for x in r["history"] if "ed_theta" in x]
@@ -541,7 +602,7 @@ if ROB:
                 continue
             xs.append(n)
             ed.append(np.mean([r["final"]["ed_theta"] for r in rs]))
-            ev.append(np.mean([model_runs(r) for r in rs]))
+            ev.append(np.mean([sum(x or 0 for x in counts(r)[:2]) for r in rs]))
             c = [pop_cover(e, m, r["seed"]) for r in rs]
             c = [x for x in c if x is not None]
             cm.append(np.mean([x[0] for x in c]) if c else np.nan)
@@ -557,19 +618,27 @@ if ROB:
     axes[2].set_title("Test 2: 95% interval coverage\n(solid: population sd, dotted: mean)", fontsize=8)
     axes[2].axhline(0.95, color="k", lw=0.6, ls=":")
     axes[2].set_ylim(-0.03, 1.03)
-    axes[3].set_title("Test 2: forward-model runs", fontsize=8)
+    axes[3].set_title("Test 2: simulations or likelihood evaluations", fontsize=8)
     axes[3].set_yscale("log")
     axes[1].set_yscale("log")
     for ax in axes[1:]:
         ax.set_xscale("log")
+        ax.set_xticks([n for n, _ in NS], [str(n) for n in [n for n, _ in NS]])
+        ax.minorticks_off()
         ax.set_xlabel("cells per block", fontsize=8)
-    h, l = axes[1].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower center", ncol=len(l), fontsize=6.5, frameon=False, bbox_to_anchor=(0.62, 0))
+    if not T1:
+        plt.close(_dummy)
+        axes = axes[1:]
+        for k, t in enumerate(["error", "95% interval coverage\n(solid: population sd, dotted: mean)",
+                               "simulations or likelihood evaluations"]):
+            axes[k].set_title(t, fontsize=8)
+    h, l = axes[-3].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=4, fontsize=6.5, frameon=False)
     for ax in axes:
         ax.tick_params(labelsize=6.5, length=2)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
-    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.tight_layout(rect=(0, 0.13, 1, 1))
     fig.savefig(os.path.join(a.out, "robustness.pdf"))
     fig.savefig(os.path.join(a.out, "robustness.png"), dpi=150)
     plt.close(fig)
@@ -595,6 +664,9 @@ if ROB:
         "setting & method & model runs & surrogate evals & $\\theta$ ED at start & $\\theta$ ED at end & mean covered & sd covered \\\\\n"
         "\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
 
+    if NS:
+        bayes_summary([e for _, e in NS], T2, "gene_scaling")
+
 # ---- figure 10 + table: fish functional response (synthetic twins and real data)
 FEX = [e for e in cfg["examples"] if cfg["examples"][e].get("experiment") == "fish" and any(k[0] == e for k in by)]
 if FEX:
@@ -619,7 +691,7 @@ if FEX:
         t = np.load(os.path.join(a.data, f"{e}_seed{sd0}.npz"))["truth"]
         if len(t):
             tv, tm, ts = fstats(t[None])
-            lines.append(f"{e.replace('_', ' ')} & true population & -- & {tv[0]:.2f} & {tm[0]:.2f} & {ts[0]:.2f} & -- \\\\")
+            lines.append(f"{e.replace('_', ' ')} & true population & -- & -- & {tv[0]:.2f} & {tm[0]:.2f} & {ts[0]:.2f} & -- & -- & -- \\\\")
         for m in FM:
             rs = by.get((e, m), [])
             if not rs:
@@ -628,12 +700,14 @@ if FEX:
             v, mr, sr = fstats(P)
             ed = [r["final"].get("ed_theta") for r in rs]
             ed = f"{np.mean(ed):.3f}" if ed[0] is not None else "--"
-            lines.append(f"{'' if len(t) else e.replace('_', ' ') if m == FM[0] else ''} & {LABEL[m]} & {ed} & {iv(v)} & {iv(mr)} & {iv(sr)} & "
-                         f"{np.mean([r['final']['seconds'] for r in rs]) / 60:.1f} \\\\")
+            sims, liks, _ = count_cells(rs)
+            de = f"{np.mean([np.mean(r['final']['ed_fit']) for r in rs]):.3f}"
+            lines.append(f"{'' if len(t) else e.replace('_', ' ') if m == FM[0] else ''} & {LABEL[m]} & {ed} & {de} & {iv(v)} & {iv(mr)} & {iv(sr)} & "
+                         f"{sims} & {liks} & {np.mean([r['final']['seconds'] for r in rs]) / 60:.1f} \\\\")
         lines[-1] += " \\addlinespace" if e != FEX[-1] else ""
     open(os.path.join(a.out, "fish.tex"), "w").write(
-        "\\begin{tabular}{llrrrrr}\n\\toprule\nexample & method & $\\theta$ ED & voracious fraction & "
-        "mean $\\log r$ & sd $\\log r$ & minutes \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
+        "\\begin{tabular}{llrrrrrrrr}\n\\toprule\nexample & method & $\\theta$ ED & data ED & voracious fraction & "
+        "mean $\\log r$ & sd $\\log r$ & simulations & likelihood evals & minutes \\\\\n\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\n\\end{tabular}\n")
 
     SC = [m for m in ["iter_bins", "iter_mlp", "bayes_gauss", "bayes_dpm"] if m in FM]
     fig, axes = plt.subplots(len(FEX), len(SC) + 2, figsize=(2.3 * (len(SC) + 2), 2.3 * len(FEX)), squeeze=False)
