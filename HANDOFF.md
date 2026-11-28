@@ -225,6 +225,20 @@ to wrong values. It illustrates the surrogate-likelihood failure the theorem des
 is home-built and ran on a smaller simulation budget than CMC, so a referee may call it a
 strawman.
 
+### 4.8 Comparison with other methods (`config/v3.yaml`, `results_v3/`)
+The current comparison. CMC (iter_mlp / iter_bins, 80k particles, n_fit 32k, M = 4, rejuv always) against
+exact Bayes (Gaussian, DP mixture), likelihood-free Bayes (NRE), the exact-likelihood NPMLE (+ bootstrap),
+NPAG (PMcore), Sourcerer, nlmixr2 SAEM/FOCEI, amortised NLME (Arruda), amortised multilevel NPE
+(Habermann; also `mlnpe_sub`, varied training size), neural empirical Bayes (Vandegar; all examples) and
+PEPSDI (Persson; Gillespie transfection, 100 cells). Non-CMC fits come from results_v2 and are copied into
+both trees. Tables and figures: `results_v3/summary` (summarise.py, run locally), written up with costs in
+`../cmc_stochastic_overleaf/results.tex` (a standalone document; select it as the main document in Overleaf).
+CI runs of a method subset always fail the `summarise` job (the other fits are not in that run's
+artifacts); this is expected and harmless. Fit runs: NEB 46107220871, PEPSDI 46155816385, mlnpe_sub
+46169927637, NPMLE 46107214296, NPAG/ML-NPE 46107200999/46107207582/46116305242.
+Open issue: CMC fits the real ODE transfection data poorly and unstably (eGFP data ED 0.026-1.589 across
+runs), cause not established.
+
 ## 5. Corrections to earlier statements
 - Earlier summaries called likelihood-free "evaluations" simulations. They were mostly
   surrogate network passes. Likelihood-free Bayes actually used **fewer** simulations than
@@ -244,7 +258,8 @@ deterministic or stochastic, multi-species), section "Relation to hierarchical m
 reworded. A duplicate `why_iterate.tex` in the paper repo is unresolved.
 
 ## 7. To do (roughly in priority order)
-1. Write results sections and figures into the paper; reword the cost claim.
+1. Move results.tex material into the paper; reword the cost claim. Diagnose CMC on real ODE
+   transfection (section 4.8).
 2. Bootstrap calibration at converged settings: enable sample weights for `mlp` in
    `ClassifierRatio.fit` (scikit-learn 1.9.1 supports them), run NN bootstrap on the gene
    example at 2k/8k/32k cells with the larger settings. Needs replicates split into separate
