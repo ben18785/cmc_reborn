@@ -38,7 +38,7 @@ LABEL.update({"neb": "Neural empirical Bayes (Vandegar et al.)", "npmle": "NPMLE
               "mlnpe_ssa": "Amortised multilevel NPE (Habermann et al.)",
               "mlnpe_sub": "Amortised multilevel NPE (Habermann et al.), varied training size", "pepsdi": "PEPSDI (Persson et al.)"})
 COLOR.update({"neb": "#762a83", "npmle": "#000000", "npmle_bb": "#666666", "pmetrics_npag": "#01665e",
-              "mlnpe": "#d6604d", "mlnpe_ssa": "#d6604d", "mlnpe_sub": "#f4a582", "pepsdi": "#8c510a"})
+              "mlnpe": "#d6604d", "mlnpe_ssa": "#d6604d", "mlnpe_sub": "#f4a582", "pepsdi": "#e6ab02"})
 
 
 def complete(methods):

@@ -89,6 +89,13 @@ def counts(r):
         p = len(r["param_names"])
         pts = int(z["points"]) + (2 * p + 1) * sum(nspp[:-1])
         return 0, pts * int(z["n_cells_used"]), 0, "$\\le$"
+    if "particles_mean" in z.files:
+        # PEPSDI: a lower bound (flag ">="), one particle-filter run per cell per iteration of the
+        # pilot and main chains (each particle one simulated trajectory); the particle-count
+        # tuning runs and the extra filter runs of the shared-parameter updates are not counted
+        sims = (float(z["n_pilot"]) * float(z["n_particles_pilot"])
+                + float(z["n_main"]) * float(z["particles_mean"])) * int(z["n_cells_used"])
+        return int(sims), 0, 0, "$\\ge$"
     return None, None, 0, ""
 
 
@@ -101,7 +108,7 @@ def count_cells(rs):
         if any(x is None for x in v):
             out.append("n/r")
         else:
-            out.append(c[0][3] + fmt_e(np.mean(v)) if k == 1 and c[0][3] and np.mean(v) > 0 else fmt_e(np.mean(v)))
+            out.append(c[0][3] + fmt_e(np.mean(v)) if k < 2 and c[0][3] and np.mean(v) > 0 else fmt_e(np.mean(v)))
     return out
 
 

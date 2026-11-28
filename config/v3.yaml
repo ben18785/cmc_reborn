@@ -105,7 +105,7 @@ examples:
     holdout: []
     n_sweeps: 160
     settings: &id002 {n_particles: 20000, n_fit: 16000, n_reps: 2}
-    methods: [iter_mlp, bayes_gauss, bayes_gauss_nre_big1, sourcerer, neb, npmle, npmle_bb, mlnpe_ssa, mlnpe_smoke]
+    methods: [iter_mlp, bayes_gauss, bayes_gauss_nre_big1, sourcerer, neb, npmle, npmle_bb, mlnpe_ssa]
   feedback_ssa_tracked:
     kind: feedback_ssa
     experiment: ssa
@@ -150,7 +150,7 @@ examples:
     n_cells: 2565
     holdout: []
     n_sweeps: 150
-    methods: [iter_mlp, bb_mlp, bayes_gauss, bayes_gauss_nre_big1, arruda, sourcerer, nlme_saem, nlme_focei, neb, npmle, npmle_bb, pmetrics_npag, mlnpe, mlnpe_sub, pmetrics_smoke, mlnpe_smoke]
+    methods: [iter_mlp, bb_mlp, bayes_gauss, bayes_gauss_nre_big1, arruda, sourcerer, nlme_saem, nlme_focei, neb, npmle, npmle_bb, pmetrics_npag, mlnpe, mlnpe_sub]
   tf_egfp:
     kind: transfection
     experiment: transfection
@@ -177,7 +177,7 @@ examples:
     holdout: []
     n_sweeps: 100
     settings: *id002
-    methods: [iter_mlp, bayes_gauss_nre_big1, arruda, sourcerer, neb, mlnpe_ssa, pepsdi, pepsdi_smoke]
+    methods: [iter_mlp, bayes_gauss_nre_big1, arruda, sourcerer, neb, mlnpe_ssa, pepsdi]
   tf_ssa_egfp:
     kind: transfection_ssa
     experiment: transfection
