@@ -1,0 +1,58 @@
+# Diagnosis of CMC on the ODE transfection data, round 2 (branch tf-diagnose; round 1 is config/tfdiag.yaml).
+# Hypothesis: the real trajectories deviate from the ODE smoothly (best-fit residuals have lag-1
+# autocorrelation 0.63 eGFP, 0.72 d2eGFP, against 0.24 in the twin), while the model's noise is
+# independent across times. Simulated cells are then rougher than observed ones whatever the
+# parameters (roughness alone separates them: AUC 1.00 eGFP, 0.99 d2eGFP), so a classifier on whole
+# trajectories cannot be satisfied and the iteration does not settle; the exact likelihood only sees
+# the size of the residuals.
+#   tf_sim_ar          the twin of config/v3.yaml (same cells' parameters) with AR(1) noise, lag-1
+#                      correlation 0.7, same marginal sd; fitted with the independent-noise model:
+#                      does the misspecification alone reproduce the instability (CMC) or not (oracle)?
+#   *_pca6, *_pca12    the classifier sees only the 6 or 12 leading principal components of the
+#                      trajectories (from the observed data; the same map on data and simulations)
+results: results_tfdiag2
+seeds: [1, 2, 3]
+examples:
+  tf_sim_ar:
+    kind: transfection
+    experiment: transfection
+    model: {noise_rho: 0.7}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: [iter_mlp_iid, iter_exact_iid, iter_mlp_pca6_iid]
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: &pca [iter_mlp_pca6, iter_mlp_pca12]
+  tf_egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *pca
+  tf_d2egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods: *pca
+methods:
+  iter_mlp_iid: {kind: iterate, ratio: mlp, model: {noise_rho: 0.0}}
+  iter_exact_iid: {kind: iterate, ratio: exact, model: {noise_rho: 0.0}}
+  iter_mlp_pca6_iid: {kind: iterate, ratio: mlp, model: {noise_rho: 0.0}, settings: {features: pca6}}
+  iter_mlp_pca6: {kind: iterate, ratio: mlp, settings: {features: pca6}}
+  iter_mlp_pca12: {kind: iterate, ratio: mlp, settings: {features: pca12}}
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}

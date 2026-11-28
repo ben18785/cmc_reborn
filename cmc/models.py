@@ -613,7 +613,7 @@ class Transfection(Model):
     Prior: the normal prior of Arruda et al. Population for synthetic data: their 'true'
     synthetic population (log-normal; offset and sigma shared)."""
 
-    def __init__(self, times=tuple(TF_TIMES), n_split=1):
+    def __init__(self, times=tuple(TF_TIMES), n_split=1, noise_rho=0.0):
         # n_split > 1 (diagnostic): fit the trajectory as n_split blocks of consecutive times, each
         # matched marginally, instead of one block
         blocks = [np.asarray(b) for b in np.array_split(np.arange(len(times)), n_split)]
@@ -625,6 +625,9 @@ class Transfection(Model):
                          [f"times {b[0] + 1}-{b[-1] + 1}" for b in blocks],
                          meta=dict(times=list(times)))
         self.times = np.asarray(times, float)
+        # noise_rho > 0 (diagnostic, data generation only): AR(1) measurement noise along the time
+        # course with lag-1 correlation noise_rho and the same marginal sd; the likelihoods assume 0
+        self.noise_rho = float(noise_rho)
         self.pop_mean = np.array([-0.69364, -7.01357, 6.21662, -0.16357, 2.07944, -3.45388])
         self.pop_var = np.array([0.94098, 7.01402, 0.00396, 0.11641, 0.0, 0.0])
 
@@ -640,7 +643,15 @@ class Transfection(Model):
         return np.hstack([self.mean(theta), np.exp(theta[:, 5:6])])
 
     def observe_cols(self, latent, cols, rng):
-        return latent[:, cols] + latent[:, -1:] * rng.standard_normal((len(latent), len(cols)))
+        if self.noise_rho == 0.0:
+            return latent[:, cols] + latent[:, -1:] * rng.standard_normal((len(latent), len(cols)))
+        z = rng.standard_normal((len(latent), self.n_out))
+        e = np.empty_like(z)
+        e[:, 0] = z[:, 0]
+        c = np.sqrt(1 - self.noise_rho ** 2)
+        for t in range(1, self.n_out):
+            e[:, t] = self.noise_rho * e[:, t - 1] + c * z[:, t]
+        return latent[:, cols] + latent[:, -1:] * e[:, cols]
 
     def observe(self, latent, rng):
         return self.observe_cols(latent, np.arange(self.n_out), rng)
@@ -655,6 +666,7 @@ class Transfection(Model):
 
     def cross_log_lik(self, theta, cols, y):
         """log p(y_c | theta_i) for every particle i and cell c: (len(theta), len(y))"""
+        assert self.noise_rho == 0.0, "the likelihood assumes independent noise"
         mu = self.mean(theta)[:, cols]
         s2 = np.exp(2 * theta[:, 5])[:, None]
         d2 = (y * y).sum(1)[None, :] - 2 * mu @ y.T + (mu * mu).sum(1)[:, None]

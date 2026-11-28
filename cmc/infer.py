@@ -51,6 +51,8 @@ class Settings:
     trunc_lvl: int | None = None  # vine baseline only
     threads: int = 1
     avg_last: int = 0  # > 0: return the particles of the last `avg_last` sweeps pooled (iterate averaging)
+    features: str = ""  # "pcaK": the classifier sees the K leading principal components of each block
+                        # (computed from the observed data, applied identically to data and simulations)
 
     def to_dict(self):
         return asdict(self)
@@ -132,6 +134,17 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
     t0 = time.time()
     pool = []
     cell_acc = {j: [] for j in fit_blocks}
+    feat = {}
+    for j in fit_blocks:
+        if s.features.startswith("pca"):
+            k = int(s.features[3:])
+            mu_j = data[j].mean(0)
+            V = np.linalg.svd(data[j] - mu_j, full_matrices=False)[2][:k]
+            feat[j] = (lambda Y, mu_j=mu_j, V=V: (Y - mu_j) @ V.T)
+        elif s.features:
+            raise ValueError(s.features)
+        else:
+            feat[j] = lambda Y: Y
     for sweep in range(s.n_sweeps):
         step = s.step if sweep < s.step_frac * s.n_sweeps else 1.0
         ess_pre, frac_clip, cq = [], [], []
@@ -148,20 +161,21 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
                     targets[j] = est
                 idx = systematic_resample(logw, s.n_fit, rng)
                 q_train = model.observe_cols(lat[idx], cols, rng) if s.noise else lat[idx][:, cols]
+                f = feat[j]
                 if data_weights is None:
-                    est.fit(data[j], q_train)
+                    est.fit(f(data[j]), f(q_train))
                 else:
-                    est.fit(data[j], q_train, weight=data_weights[j])
+                    est.fit(f(data[j]), f(q_train), weight=data_weights[j])
                 reps = 1 if not s.noise else s.n_reps
                 lat_rep = np.repeat(lat, reps, axis=0)
                 q_eval = model.observe_cols(lat_rep, cols, rng) if s.noise else lat_rep[:, cols]
                 if s.noise and model.stochastic_sim:  # every noise draw is a full simulation
                     n_solves += len(idx) + len(lat_rep)
-                lr_raw = est.log_ratio(q_eval)
+                lr_raw = est.log_ratio(f(q_eval))
                 frac_clip.append(float(np.mean(np.abs(lr_raw) >= s.clip)))
                 lr = np.clip(lr_raw, -s.clip, s.clip).reshape(N, reps)
                 mult = logsumexp(lr, axis=1) - np.log(reps)
-                score_c = np.asarray(est.log_ratio(data[j]), float)
+                score_c = np.asarray(est.log_ratio(f(data[j])), float)
             logw = normalise(logw + step * mult)
             ess_pre.append(ess(logw))
             cq.append(np.quantile(score_c, [0.01, 0.5, 0.99]))
