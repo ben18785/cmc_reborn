@@ -50,6 +50,7 @@ class Settings:
     seed: int = 0
     trunc_lvl: int | None = None  # vine baseline only
     threads: int = 1
+    avg_last: int = 0  # > 0: return the particles of the last `avg_last` sweeps pooled (iterate averaging)
 
     def to_dict(self):
         return asdict(self)
@@ -88,9 +89,32 @@ def rejuvenate(model, theta, logw, shrink, rng):
     return model.project_to_support(t)
 
 
+def exact_log_mult(model, theta, logw, cols, y, v=None, chunk=4000):
+    """Oracle update: the exact EM (Richardson-Lucy) multiplier of each particle,
+        log sum_c v_c p(y_c | theta_i) / p_w(y_c),   p_w(y_c) = sum_k w_k p(y_c | theta_k),
+    from the model's cross log-likelihood (particles x cells). Also returns log p_w(y_c), each
+    cell's log marginal likelihood under the current weighted particles. v: cell weights (mean 1)."""
+    n = len(y)
+    lv = np.full(n, -np.log(n)) if v is None else np.log(v / v.sum())
+    parts = []
+    for a in range(0, len(theta), chunk):
+        parts.append(logsumexp(model.cross_log_lik(theta[a:a + chunk], cols, y)
+                               + logw[a:a + chunk, None], axis=0))
+    logpw = logsumexp(np.array(parts), axis=0)
+    mult = np.concatenate([logsumexp(model.cross_log_lik(theta[a:a + chunk], cols, y) - logpw + lv, axis=1)
+                           for a in range(0, len(theta), chunk)])
+    return mult, logpw
+
+
 def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_weights=None, init_theta=None):
     """data_weights: optional per-block arrays of per-cell weights (Bayesian bootstrap).
-    init_theta: optional starting particles (default: draws from the prior)."""
+    init_theta: optional starting particles (default: draws from the prior).
+    ratio "exact": the classifier is replaced by the exact EM multiplier (exact_log_mult), an oracle
+    that keeps everything else (particles, resampling, jitter) the same.
+    Diagnostics per sweep: the smallest ESS straight after a reweighting (before resampling), the
+    fraction of clipped log ratios, and quantiles of the cells' scores (classifier: estimated log
+    ratio target/pushforward at the observed cells; exact: their log marginal likelihood). The
+    cells' scores averaged over the last 10 sweeps are returned as `cell_score` (per block)."""
     rng = np.random.default_rng(s.seed)
     N = s.n_particles
     if init_theta is None:
@@ -106,41 +130,64 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
     history = []
     n_rejuv = 0
     t0 = time.time()
+    pool = []
+    cell_acc = {j: [] for j in fit_blocks}
     for sweep in range(s.n_sweeps):
         step = s.step if sweep < s.step_frac * s.n_sweeps else 1.0
+        ess_pre, frac_clip, cq = [], [], []
         for j in rng.permutation(fit_blocks):
             cols = model.blocks[j]
-            est = targets.get(j)
-            if est is None or s.ratio != "kde":
-                est = make_ratio(s.ratio, model.discrete, rng, seed=int(rng.integers(1 << 31)))
-                targets[j] = est
-            idx = systematic_resample(logw, s.n_fit, rng)
-            q_train = model.observe_cols(lat[idx], cols, rng) if s.noise else lat[idx][:, cols]
-            if data_weights is None:
-                est.fit(data[j], q_train)
+            if s.ratio == "exact":
+                mult, score_c = exact_log_mult(model, theta, logw, cols, data[j],
+                                               None if data_weights is None else data_weights[j])
+                frac_clip.append(0.0)
             else:
-                est.fit(data[j], q_train, weight=data_weights[j])
-            reps = 1 if not s.noise else s.n_reps
-            lat_rep = np.repeat(lat, reps, axis=0)
-            q_eval = model.observe_cols(lat_rep, cols, rng) if s.noise else lat_rep[:, cols]
-            if s.noise and model.stochastic_sim:  # every noise draw is a full simulation
-                n_solves += len(idx) + len(lat_rep)
-            lr = np.clip(est.log_ratio(q_eval), -s.clip, s.clip).reshape(N, reps)
-            mult = logsumexp(lr, axis=1) - np.log(reps)
+                est = targets.get(j)
+                if est is None or s.ratio != "kde":
+                    est = make_ratio(s.ratio, model.discrete, rng, seed=int(rng.integers(1 << 31)))
+                    targets[j] = est
+                idx = systematic_resample(logw, s.n_fit, rng)
+                q_train = model.observe_cols(lat[idx], cols, rng) if s.noise else lat[idx][:, cols]
+                if data_weights is None:
+                    est.fit(data[j], q_train)
+                else:
+                    est.fit(data[j], q_train, weight=data_weights[j])
+                reps = 1 if not s.noise else s.n_reps
+                lat_rep = np.repeat(lat, reps, axis=0)
+                q_eval = model.observe_cols(lat_rep, cols, rng) if s.noise else lat_rep[:, cols]
+                if s.noise and model.stochastic_sim:  # every noise draw is a full simulation
+                    n_solves += len(idx) + len(lat_rep)
+                lr_raw = est.log_ratio(q_eval)
+                frac_clip.append(float(np.mean(np.abs(lr_raw) >= s.clip)))
+                lr = np.clip(lr_raw, -s.clip, s.clip).reshape(N, reps)
+                mult = logsumexp(lr, axis=1) - np.log(reps)
+                score_c = np.asarray(est.log_ratio(data[j]), float)
             logw = normalise(logw + step * mult)
+            ess_pre.append(ess(logw))
+            cq.append(np.quantile(score_c, [0.01, 0.5, 0.99]))
+            if sweep >= s.n_sweeps - 10:
+                cell_acc[j].append(score_c)
             if s.rejuv == "always" or ess(logw) < s.ess_frac * N:
                 theta = rejuvenate(model, theta, logw, s.shrink, rng)
                 lat = model.latent(theta)
                 n_solves += 0 if model.stochastic_sim else N
                 logw = np.full(N, -np.log(N))
                 n_rejuv += 1
+        if s.avg_last and sweep >= s.n_sweeps - s.avg_last:
+            pool.append(theta[systematic_resample(logw, max(1, N // s.avg_last), rng)])
         m, C = weighted_moments(theta, logw)
         rec = dict(sweep=sweep + 1, mean=m.tolist(), sd=np.sqrt(np.diag(C)).tolist(),
-                   ess=float(ess(logw)), n_rejuv=n_rejuv, n_solves=n_solves, seconds=time.time() - t0)
+                   ess=float(ess(logw)), n_rejuv=n_rejuv, n_solves=n_solves, seconds=time.time() - t0,
+                   ess_pre_min=float(min(ess_pre)), frac_clip=float(np.mean(frac_clip)),
+                   cell_score_q=np.mean(cq, axis=0).tolist())
         if callback is not None:
             rec.update(callback(theta, logw, rng))
         history.append(rec)
-    return dict(theta=theta, logw=logw, history=history)
+    cell_score = {j: np.mean(v, axis=0) for j, v in cell_acc.items() if v}
+    if pool:
+        theta = np.concatenate(pool)
+        logw = np.full(len(theta), -np.log(len(theta)))
+    return dict(theta=theta, logw=logw, history=history, cell_score=cell_score)
 
 
 def one_step_joint(model, data, fit_blocks, s: Settings):

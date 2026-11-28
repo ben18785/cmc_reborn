@@ -1,0 +1,58 @@
+# Diagnosis of CMC on the ODE transfection data (branch tf-diagnose). In config/v3.yaml iterated CMC
+# (iter_mlp) does not settle on these examples: its fit to the data swings from sweep to sweep (eGFP
+# data ED 0.01-2 within the second half of a run), so the final population depends on where the run
+# stops. Each method below changes one thing relative to iter_mlp (the v3 settings):
+#   iter_mlp          v3 settings, rerun with the new per-sweep diagnostics (ESS after reweighting,
+#                     clipped fraction, cell scores)
+#   iter_exact        oracle: the classifier replaced by the exact EM multiplier from the true
+#                     likelihood; particles, resampling and jitter unchanged. Separates classifier
+#                     error from the particle machinery and from the target (the NPMLE) itself
+#   iter_mlp_avg      the particles of the last 30 sweeps pooled (iterate averaging)
+#   iter_mlp_s05      damped update, step 0.5, twice the sweeps
+#   iter_mlp_s025     damped update, step 0.25, four times the sweeps
+#   iter_mlp_fit128k  4x the classifier training sample (n_fit 128k)
+#   iter_mlp_ess      resample-move only when the ESS falls below half (v2 behaviour), not every update
+#   iter_mlp_split3   the 30 times fitted as 3 blocks of 10 consecutive times (smaller classifier
+#                     problem; matches only the 10-time marginals, so a different target)
+# Data are those of config/v3.yaml (same examples, seeds and generator).
+results: results_tfdiag
+seeds: [1, 2, 3]
+examples:
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: &tfm [iter_mlp, iter_exact, iter_mlp_avg, iter_mlp_s05, iter_mlp_s025, iter_mlp_fit128k, iter_mlp_ess, iter_mlp_split3]
+  tf_egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *tfm
+  tf_d2egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods: *tfm
+methods:
+  iter_mlp: {kind: iterate, ratio: mlp}
+  iter_exact: {kind: iterate, ratio: exact}
+  iter_mlp_avg: {kind: iterate, ratio: mlp, settings: {avg_last: 30}}
+  iter_mlp_s05: {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step: 0.5}}
+  iter_mlp_s025: {kind: iterate, ratio: mlp, n_sweeps: 600, settings: {step: 0.25}}
+  iter_mlp_fit128k: {kind: iterate, ratio: mlp, settings: {n_fit: 128000}}
+  iter_mlp_ess: {kind: iterate, ratio: mlp, settings: {rejuv: ess}}
+  iter_mlp_split3: {kind: iterate, ratio: mlp, model: {n_split: 3}}
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}

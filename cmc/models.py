@@ -613,12 +613,16 @@ class Transfection(Model):
     Prior: the normal prior of Arruda et al. Population for synthetic data: their 'true'
     synthetic population (log-normal; offset and sigma shared)."""
 
-    def __init__(self, times=tuple(TF_TIMES)):
+    def __init__(self, times=tuple(TF_TIMES), n_split=1):
+        # n_split > 1 (diagnostic): fit the trajectory as n_split blocks of consecutive times, each
+        # matched marginally, instead of one block
+        blocks = [np.asarray(b) for b in np.array_split(np.arange(len(times)), n_split)]
         super().__init__(name="transfection", param_names=["log_delta", "log_gamma", "log_km0", "log_t0",
                                                             "log_offset", "log_sigma"],
                          lower=None, upper=None, prior_mean=np.array([-3.0, -3.0, 5.0, 0.0, 0.0, -1.0]),
                          prior_sd=np.sqrt([5.0, 5.0, 11.0, 2.0, 6.0, 2.0]),
-                         blocks=[np.arange(len(times))], block_labels=["trajectory"],
+                         blocks=blocks, block_labels=["trajectory"] if n_split == 1 else
+                         [f"times {b[0] + 1}-{b[-1] + 1}" for b in blocks],
                          meta=dict(times=list(times)))
         self.times = np.asarray(times, float)
         self.pop_mean = np.array([-0.69364, -7.01357, 6.21662, -0.16357, 2.07944, -3.45388])
@@ -648,6 +652,13 @@ class Transfection(Model):
         mu = self.mean(theta)[:, cols]
         s = np.exp(theta[:, 5:6])
         return np.sum(-0.5 * ((q - mu) / s) ** 2 - np.log(s) - 0.5 * np.log(2 * np.pi), axis=1)
+
+    def cross_log_lik(self, theta, cols, y):
+        """log p(y_c | theta_i) for every particle i and cell c: (len(theta), len(y))"""
+        mu = self.mean(theta)[:, cols]
+        s2 = np.exp(2 * theta[:, 5])[:, None]
+        d2 = (y * y).sum(1)[None, :] - 2 * mu @ y.T + (mu * mu).sum(1)[:, None]
+        return -0.5 * np.maximum(d2, 0.0) / s2 - len(cols) * (theta[:, 5:6] + 0.5 * np.log(2 * np.pi))
 
     def canonical(self, theta):
         return _sort_rates(theta)

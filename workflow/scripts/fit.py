@@ -37,6 +37,16 @@ z = np.load(a.data)
 data = [z[f"block{j}"] for j in range(len(model.blocks))]
 truth, floor = z["truth"], z["floor"]
 fit_blocks = [j for j in range(len(model.blocks)) if j not in ex["holdout"]]
+# a method may change the model's blocks for inference (diagnostic, e.g. transfection n_split); it is
+# scored, like every method, with the example's model and blocks
+if meth.get("model"):
+    assert len(model.blocks) == 1 and not ex["holdout"], "re-blocking needs one block with every output"
+    model_inf = make_model(ex.get("kind", a.example), **{**ex["model"], **meth["model"]})
+    data_inf = [data[0][:, b] for b in model_inf.blocks]
+    fit_blocks_inf = list(range(len(model_inf.blocks)))
+else:
+    model_inf, data_inf, fit_blocks_inf = model, data, fit_blocks
+n_sweeps = int(meth.get("n_sweeps", ex.get("n_sweeps", 0)))
 hold_blocks = list(ex["holdout"])
 rng = np.random.default_rng(10_000 * a.seed + 7)
 
@@ -74,16 +84,17 @@ def _boot_one(args):
 
 
 common = dict(n_reps=st["n_reps"], n_fit=st["n_fit"], ess_frac=st["ess_frac"], shrink=st["shrink"],
-              clip=st["clip"], step=st["step"], rejuv=st.get("rejuv", "ess"), step_frac=st.get("step_frac", 1.0), threads=st["threads"], seed=a.seed)
+              clip=st["clip"], step=st["step"], rejuv=st.get("rejuv", "ess"), step_frac=st.get("step_frac", 1.0), threads=st["threads"], seed=a.seed,
+              avg_last=int(st.get("avg_last", 0)))
 if meth["kind"] == "one_step":
     s = Settings(ratio="vine", n_particles=st["one_step_particles"], n_sweeps=1,
                  noise=meth["noise"], **common)
     res = one_step_joint(model, data, fit_blocks, s)
     res["history"][0].update(callback(res["theta"], res["logw"], rng))
 elif meth["kind"] == "iterate":
-    s = Settings(ratio=meth["ratio"], n_particles=st["n_particles"], n_sweeps=ex["n_sweeps"],
+    s = Settings(ratio=meth["ratio"], n_particles=st["n_particles"], n_sweeps=n_sweeps,
                  noise=True, **common)
-    res = iterate_blocks(model, data, fit_blocks, s, callback=callback,
+    res = iterate_blocks(model_inf, data_inf, fit_blocks_inf, s, callback=callback,
                          init_theta=truth if meth.get("init") == "truth" else None)
 elif meth["kind"] == "bootstrap":
     # Bayesian bootstrap (Rubin 1981) of the iteration: Dirichlet(1,...,1) weights on the
@@ -180,4 +191,5 @@ with open(a.out_json, "w") as f:
 pop_draws = res.get("pop_draws")
 if pop_draws is None:
     pop_draws = resample(theta, logw, st["n_pop"], rng)[None].astype(np.float32)
-np.savez_compressed(a.out_npz, draws=resample(theta, logw, 1000, rng), pop_draws=pop_draws)
+extra_npz = {f"cell_score{j}": v for j, v in res.get("cell_score", {}).items()}
+np.savez_compressed(a.out_npz, draws=resample(theta, logw, 1000, rng), pop_draws=pop_draws, **extra_npz)

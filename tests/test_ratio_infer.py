@@ -57,3 +57,29 @@ def test_iterated_scalar_tracks_closed_form():
                           model.pop_sd**2 + model.sigma**2, 15)
     sd_hat = np.array([h["sd"][0] for h in out["history"]])
     assert np.allclose(sd_hat[[0, 4, 14]], np.sqrt(path[[0, 4, 14], 1]), atol=0.12)
+
+
+def test_exact_log_mult_matches_brute_force():
+    """the oracle EM multiplier equals log mean_c p(y_c|theta_i) / sum_k w_k p(y_c|theta_k)"""
+    import numpy as np
+    from scipy.special import logsumexp
+    from cmc.infer import exact_log_mult
+    from cmc.models import make_model
+    m = make_model("transfection")
+    r = np.random.default_rng(1)
+    th = m.sample_prior(50, r)
+    y = m.simulate(m.sample_population(7, r), r, noise=True)
+    lw = np.log(r.dirichlet(np.ones(50)))
+    L = np.array([[m.block_log_lik(th[i:i + 1], m.blocks[0], y[c:c + 1])[0] for c in range(7)] for i in range(50)])
+    lp = logsumexp(L + lw[:, None], axis=0)
+    ref = logsumexp(L - lp, axis=1) - np.log(7)
+    mult, logpw = exact_log_mult(m, th, lw, m.blocks[0], y, chunk=16)
+    assert np.allclose(mult, ref) and np.allclose(logpw, lp)
+    # the EM update keeps the weights normalised: sum_i w_i * mult_i = 1
+    assert np.isclose(np.exp(logsumexp(lw + mult)), 1.0)
+
+
+def test_transfection_split_blocks():
+    from cmc.models import make_model
+    m = make_model("transfection", n_split=3)
+    assert [len(b) for b in m.blocks] == [10, 10, 10]
