@@ -17,6 +17,7 @@ rule all_diagnostics:
         expand("data/transfection/residuals_{e}.npz", e=["egfp", "d2egfp"]),
         "results_tfdiag/figures/tf_fit_vs_data.png",
         "results_stability/report/stability.md",
+        "results_misspec/report/report.md",
 
 
 # per round: data ED per sweep and its swing, theta ED, ESS after reweighting, clipped fraction
@@ -73,3 +74,20 @@ rule stability:
         ENV
     shell:
         "python workflow/scripts/stability.py --fits results_v3/fits results_stability/fits --out {output}"
+
+
+# deliberate misspecification (config/misspec.yaml, branch misspec): plain CMC, the fallback and the
+# exact NPMLE of the wrong model; stability statistics and fit against data
+rule misspec_report:
+    input:
+        code=CODE + ["workflow/scripts/misspec_report.py"],
+        cfg="config/misspec.yaml",
+    output:
+        "results_misspec/report/report.md",
+        "results_misspec/report/traces.png",
+        "results_misspec/report/fit_vs_data.png",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/misspec_report.py --res results_misspec --config {input.cfg} "
+        "--out results_misspec/report"
