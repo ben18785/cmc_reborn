@@ -38,6 +38,7 @@ rule data:
     input:
         code=CODE + ["workflow/scripts/make_data.py"],
         real=lambda w: C["examples"][w.example].get("data_csv", C["examples"][w.example].get("data_tracks", [])),
+        resid=lambda w: C["examples"][w.example].get("residuals", {}).get("file", []),
     output:
         RES + "/data/{example}_seed{seed}.npz",
     params:

@@ -41,8 +41,21 @@ if "data_csv" in ex:  # real data (fish functional response): one block per init
     np.savez_compressed(a.out, truth=np.zeros((0, model.p)), floor=np.full(len(data), np.nan),
                         **{f"block{j}": d for j, d in enumerate(data)})
     raise SystemExit
-data = make_snapshot_data(model, ex["n_cells"], rng)
-replicate = make_snapshot_data(model, ex["n_cells"], rng)
+if "residuals" in ex:
+    # residual-transplant twin (diagnostic, config/tfdiag4.yaml): one block of trajectories, the true
+    # cells' noise-free curves plus residuals of real cells from their best ODE curve ("full": a random
+    # real cell's residual each; "mean": the model's own noise plus the real cells' mean residual)
+    R = np.load(ex["residuals"]["file"])["resid"]
+
+    def transplant():
+        th = model.sample_population(ex["n_cells"], rng)
+        if ex["residuals"]["mode"] == "full":
+            return [model.mean(th) + R[rng.integers(len(R), size=len(th))]]
+        return [model.simulate(th, rng, noise=True) + R.mean(0)]
+    data, replicate = transplant(), transplant()
+else:
+    data = make_snapshot_data(model, ex["n_cells"], rng)
+    replicate = make_snapshot_data(model, ex["n_cells"], rng)
 truth = model.canonical(model.sample_population({**cfg["settings"], **ex.get("settings", {})}["n_truth"], rng))
 floor = []
 for d, r in zip(data, replicate):

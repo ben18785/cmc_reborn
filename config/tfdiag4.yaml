@@ -1,0 +1,50 @@
+# Diagnosis of CMC on the ODE transfection data, round 4 (branch tf-diagnose; rounds 1-3 are
+# config/tfdiag*.yaml). Round 3: correlated noise alone does not upset CMC (the twin with AR(0.95)
+# noise fitted with the independent-noise model behaves like the plain twin), and AR(1)-noise models
+# only partly settle it on the real data. Even each real cell's best-fitting ODE curve leaves a
+# residual with a systematic shape shared by the cells (mean residual -0.14 to +0.09 over the time
+# course for d2eGFP, about +-0.06 for eGFP, against 0.001 for the twin) plus smooth cell-specific
+# deviations; a linear classifier separates real cells from cells simulated from the exact fit
+# (cross-validated AUC 0.81 eGFP, 0.88 d2eGFP, 0.50 the twins). Hypothesis: the classifier keeps
+# finding this unfixable difference, its ratios become extreme and the iteration swings, while the
+# exact likelihood absorbs it in sigma. Test with known truth (the twin's cells):
+#   tf_sim_rfull_*   each twin cell's noise-free ODE curve plus a random real cell's best-fit residual
+#                    (data/transfection/residuals_*.npz, workflow/scripts/tf_residuals.py)
+#   tf_sim_rmean_d2egfp  the twin (independent noise) plus only the real cells' mean residual curve
+results: results_tfdiag4
+seeds: [1, 2, 3]
+examples:
+  tf_sim_rfull_egfp:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    residuals: {file: data/transfection/residuals_egfp.npz, mode: full}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: &m [iter_mlp, iter_exact, iter_mlp_pca6]
+  tf_sim_rfull_d2egfp:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    residuals: {file: data/transfection/residuals_d2egfp.npz, mode: full}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *m
+  tf_sim_rmean_d2egfp:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    residuals: {file: data/transfection/residuals_d2egfp.npz, mode: mean}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *m
+methods:
+  iter_mlp: {kind: iterate, ratio: mlp}
+  iter_exact: {kind: iterate, ratio: exact}
+  iter_mlp_pca6: {kind: iterate, ratio: mlp, settings: {features: pca6}}
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}
