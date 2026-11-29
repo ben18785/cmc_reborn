@@ -277,6 +277,34 @@ the algorithm. Mitigation: restricting the classifier to the 6 leading principal
 on the real data (eGFP median ED 0.028, d2eGFP 0.085) and on the full transplant twins, but not when only
 the mean residual is added, so it is not a general fix.
 
+Remedies (rounds 5-7, `config/tfdiag{5,6,7}.yaml`). Not helpful: 32 noise draws per particle (so the
+swings are not Monte Carlo noise in the multiplier), quadratic-logistic classifier (bad everywhere), a
+smaller MLP (crashed: NaN inputs), shrinking the Liu-West jitter with the step or moving only at low
+ESS. Partly helpful alone: stochastic approximation (SA: step (burn/sweep)^0.7 after a burn-in, last
+sweeps pooled; settings step_decay, step_burn, avg_last) and coarsening (data and simulations blurred by
+the same fresh Gaussian noise before the classifier). Together they settle every example. Final
+coarsening is relative and inside the classifier (`coarsen_rel` c: noise sd c x the data's sd of each
+feature, after log1p for counts). The same Gaussian blur of both distributions is injective, so under
+correct specification the fixed point (a population reproducing the data) is unchanged; under
+misspecification the target becomes the closest population after blurring (-> NPMLE as c -> 0), cf.
+coarsened posteriors (Miller & Dunson 2019); the cost is efficiency.
+Round 7, data ED (final, mean of 3 seeds), SA + c:
+  c        twin (θ ED)     eGFP    d2eGFP   mean-residual twin (θ ED w/o σ)
+  0.03     0.039 (0.049)   0.036   0.178    0.910 (1.42)
+  0.1      0.029 (0.049)   0.027   0.096    0.138 (1.45)
+  0.3      0.042 (0.087)   0.026   0.047    0.058 (0.96)
+  oracle   0.006 (0.027)   0.011   0.045    0.051 (1.22)
+c must exceed the size of the misspecification relative to the data's spread (d2eGFP residual ~0.1
+against sd ~1 needs c >= 0.1); too large costs efficiency on the well-specified twin (θ ED 0.049 ->
+0.087 at 0.3). On the other v3 examples SA + c = 0.1 (usual sweeps as burn-in, then as many SA sweeps)
+does no harm: data ED / θ ED vs v3 iter_mlp: linear_bayes 0.016/0.023 vs 0.019/0.023, growth_snapshot
+0.021/0.239 vs 0.019/0.257, gene_n2000 0.018/0.005 vs 0.020/0.010, bd_ssa 0.017/0.004 vs 0.021/0.004,
+feedback_ssa 0.037/0.795 vs 0.028/0.742, tf_ssa_sim 0.034/0.277 vs 0.073/0.265, tf_ssa_egfp 0.025 vs
+0.048; about twice the run time (twice the sweeps). Fish (bins classifier) not tested.
+Proposed recipe: SA + c = 0.1 by default; the per-sweep diagnostics (ESS after reweighting, clipped
+fraction, classifier score at the data) flag misspecification, and c is then raised until they are
+healthy and reported, like an ABC tolerance.
+
 ## 5. Corrections to earlier statements
 - Earlier summaries called likelihood-free "evaluations" simulations. They were mostly
   surrogate network passes. Likelihood-free Bayes actually used **fewer** simulations than

@@ -66,8 +66,8 @@ for ax, e in zip(axes[:, 0], examples):
                 essm.append(np.median([x["ess_pre_min"] for x in h[len(h) // 2:]]) / N)
                 clip.append(np.median([x["frac_clip"] for x in h[len(h) // 2:]]))
             sd = r["final"]["sd"]
-            sdo.append(sd[4])
-            sds.append(sd[5])
+            sdo.append(sd[4] if len(sd) > 5 else np.nan)
+            sds.append(sd[5] if len(sd) > 5 else np.nan)
             mins.append(r["final"]["seconds"] / 60)
             ax.plot([x["sweep"] / len(h) for x in h], v, lw=0.7, alpha=0.8, label=m if k == 0 else None,
                      color=plt.cm.tab10(sorted({mm for ee, mm in runs if ee == e}).index(m) % 10))
