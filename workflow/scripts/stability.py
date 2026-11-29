@@ -7,7 +7,7 @@ Per example and method, over the second half of the sweeps (range over seeds): t
 ED (how much the fit swings), the 90%/50% quantile ratio of the data ED, the median smallest ESS
 straight after a reweighting as a fraction of the particles, and the median fraction of clipped log
 ratios (the last two only for runs that record them). `flag` applies the proposed rule: sd of log ED
-> 0.85, or ESS fraction < 0.05, or clipped fraction > 0.05."""
+> 0.85, or ESS fraction < 0.3, or clipped fraction > 0.01."""
 import argparse
 import glob
 import json
@@ -49,7 +49,7 @@ def rng_(x, p=2):
 rows = ["| example | method | source | sd log ED | 90%/50% | ESS fraction | clipped | flag |", "|" + "---|" * 8]
 for (e, m, src), z in sorted(runs.items()):
     sd, q, ess, clip = (np.array(c) for c in zip(*z))
-    flag = (sd > 0.85) | (np.nan_to_num(ess, nan=1.0) < 0.05) | (np.nan_to_num(clip) > 0.05)
+    flag = (sd > 0.85) | (np.nan_to_num(ess, nan=1.0) < 0.3) | (np.nan_to_num(clip) > 0.01)
     rows.append(f"| {e} | {m} | {src} | {rng_(sd)} | {rng_(q, 1)} | {rng_(ess, 3)} | {rng_(clip, 3)} | "
                 f"{int(flag.sum())}/{len(flag)} |")
 open(a.out, "w").write("\n".join(rows) + "\n")

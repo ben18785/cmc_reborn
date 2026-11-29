@@ -305,6 +305,26 @@ Proposed recipe: SA + c = 0.1 by default; the per-sweep diagnostics (ESS after r
 fraction, classifier score at the data) flag misspecification, and c is then raised until they are
 healthy and reported, like an ABC tolerance.
 
+**Flag-then-fallback policy (`config/stability.yaml`, run 46287703940, report `results_stability/report/stability.md`).**
+Plain CMC stays the default. After a run, three statistics over the second half of the sweeps decide whether
+to rerun with SA + relative coarsening c = 0.1 (`iter_mlp_sa_rc10`): the sd of log data ED, the median ESS
+straight after reweighting as a fraction of the particles, and the median clipped fraction of log ratios.
+All v3 CMC examples were rerun (CMC methods only, 3 seeds, 78 fits) to record ESS and clipping:
+
+| | sd log ED | ESS fraction | clipped |
+|---|---|---|---|
+| all non-transfection examples (22 example x method) | 0.12-0.82 | 0.50-1.00 | 0.000 |
+| tf_sim, tf_ssa_sim (well-specified twins) | 0.81-1.10 | 0.87-0.89 | 0.000 |
+| tf_ssa_egfp (real) | 0.88-1.00 | 0.21-0.24 | 0.004 |
+| tf_egfp, tf_d2egfp (real) | 0.82-1.15 | 0.002-0.007 | 0.08-0.54 |
+
+ESS and clipping cleanly separate the misspecified real-data fits (ESS <= 0.24 against >= 0.50 elsewhere).
+They do not flag the twins, whose ESS is high but which still swing (tf_sim plain final data ED 0.274,
+second-half range 0.006-0.627; with the fallback 0.029, theta ED 0.078 -> 0.049); only sd log ED catches
+those, and its gap is narrow (twins from 0.81, others up to 0.82). Rule adopted in `stability.py`:
+flag if sd log ED > 0.85 or ESS fraction < 0.3 or clipped fraction > 0.01. It flags every real-data
+transfection fit and 5/6 twin fits, and no other fit (one tf_sim seed at 0.81 is missed).
+
 ## 5. Corrections to earlier statements
 - Earlier summaries called likelihood-free "evaluations" simulations. They were mostly
   surrogate network passes. Likelihood-free Bayes actually used **fewer** simulations than
