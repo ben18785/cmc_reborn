@@ -83,3 +83,28 @@ def test_transfection_split_blocks():
     from cmc.models import make_model
     m = make_model("transfection", n_split=3)
     assert [len(b) for b in m.blocks] == [10, 10, 10]
+
+
+def test_transfection_ar_likelihood():
+    """AR(1) noise: the whitened likelihood matches the multivariate normal density, and the cross
+    likelihood matches the per-particle one."""
+    from scipy.stats import multivariate_normal
+    from cmc.models import make_model
+    rho = 0.9
+    m = make_model("transfection", noise_rho=rho)
+    rng = np.random.default_rng(3)
+    th = m.sample_population(5, rng)
+    th[:, 5] = np.log(0.2)
+    y = m.simulate_cols(th, np.arange(30), rng)
+    cols = np.arange(4, 20)
+    i = np.arange(len(cols))
+    C = 0.04 * rho ** np.abs(i[:, None] - i[None, :])
+    mu = m.mean(th)[:, cols]
+    ref = np.array([multivariate_normal(mu[k], C).logpdf(y[k, cols]) for k in range(5)])
+    assert np.allclose(m.block_log_lik(th, cols, y[:, cols]), ref, atol=1e-8)
+    cross = m.cross_log_lik(th, cols, y[:, cols])
+    assert np.allclose(np.diag(cross), ref, atol=1e-6)
+    # simulated noise has the stated lag-1 correlation and marginal sd
+    big = np.repeat(th[:1], 20000, 0)
+    e = (m.simulate_cols(big, np.arange(30), rng) - m.mean(big)) / 0.2
+    assert abs(e.std() - 1) < 0.02 and abs(np.corrcoef(e[:, 10], e[:, 11])[0, 1] - rho) < 0.02

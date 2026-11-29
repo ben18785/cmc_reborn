@@ -1,0 +1,69 @@
+# Diagnosis of CMC on the ODE transfection data, round 3 (branch tf-diagnose; rounds 1-2 are
+# config/tfdiag.yaml, config/tfdiag2.yaml). Rounds 1-2: the exact-likelihood oracle settles on the
+# real data while the classifier iteration swings (ESS after reweighting 0.1-1% of the particles,
+# 10-55% of the log ratios clipped); the classifier restricted to the 6 leading principal components
+# settles. Cells simulated from the exact fit match the real ones in the leading 6 principal
+# components but have 3-70x their variance in the others: the real deviations from the ODE are
+# smooth (AR(1) noise with lag-1 correlation about 0.95 per hour reproduces the whole spectrum),
+# while the model's noise is independent across times. Round 2's twin with correlation 0.7 was too
+# mild to reproduce the instability. This round tests both directions:
+#   tf_sim_ar95     the twin with AR(1) noise, correlation 0.95: fitted with the independent-noise
+#                   model (*_iid; expect CMC to swing and the oracle not) and with the correct
+#                   AR(1) model (expect both to settle)
+#   tf_*_ar95, _ar90  the real data fitted with AR(1)-noise models (correlation fixed at 0.95, 0.9):
+#                   does CMC settle once the noise model can reproduce smooth deviations?
+results: results_tfdiag3
+seeds: [1, 2, 3]
+examples:
+  tf_sim_ar95:
+    kind: transfection
+    experiment: transfection
+    model: {noise_rho: 0.95}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: [iter_mlp_iid, iter_exact_iid, iter_mlp, iter_exact]
+  tf_egfp_ar95:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {noise_rho: 0.95}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: &ar [iter_mlp, iter_exact]
+  tf_d2egfp_ar95:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {noise_rho: 0.95}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods: *ar
+  tf_egfp_ar90:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {noise_rho: 0.9}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *ar
+  tf_d2egfp_ar90:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {noise_rho: 0.9}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods: *ar
+methods:
+  iter_mlp: {kind: iterate, ratio: mlp}
+  iter_exact: {kind: iterate, ratio: exact}
+  iter_mlp_iid: {kind: iterate, ratio: mlp, model: {noise_rho: 0.0}}
+  iter_exact_iid: {kind: iterate, ratio: exact, model: {noise_rho: 0.0}}
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}

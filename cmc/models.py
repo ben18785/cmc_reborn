@@ -625,8 +625,8 @@ class Transfection(Model):
                          [f"times {b[0] + 1}-{b[-1] + 1}" for b in blocks],
                          meta=dict(times=list(times)))
         self.times = np.asarray(times, float)
-        # noise_rho > 0 (diagnostic, data generation only): AR(1) measurement noise along the time
-        # course with lag-1 correlation noise_rho and the same marginal sd; the likelihoods assume 0
+        # noise_rho > 0 (diagnostic): stationary AR(1) measurement noise along the time course, with
+        # lag-1 correlation noise_rho and marginal sd sigma; the likelihoods need consecutive times
         self.noise_rho = float(noise_rho)
         self.pop_mean = np.array([-0.69364, -7.01357, 6.21662, -0.16357, 2.07944, -3.45388])
         self.pop_var = np.array([0.94098, 7.01402, 0.00396, 0.11641, 0.0, 0.0])
@@ -659,18 +659,31 @@ class Transfection(Model):
     def simulate_cols(self, theta, cols, rng):
         return self.observe_cols(self.latent(theta), cols, rng)
 
+    def _whiten(self, x, cols):
+        """AR(1) noise: maps the residuals to independent N(0, sigma^2) innovations (linear, so it is
+        applied to the observations and the means separately); also returns the log Jacobian."""
+        if self.noise_rho == 0.0:
+            return x, 0.0
+        cols = np.asarray(cols)
+        assert np.all(np.diff(cols) == 1), "the AR(1) likelihood needs consecutive times"
+        r, c = self.noise_rho, np.sqrt(1 - self.noise_rho ** 2)
+        w = np.empty_like(x)
+        w[:, 0] = x[:, 0]
+        w[:, 1:] = (x[:, 1:] - r * x[:, :-1]) / c
+        return w, -(len(cols) - 1) * np.log(c)
+
     def block_log_lik(self, theta, cols, q):
-        mu = self.mean(theta)[:, cols]
+        e, lj = self._whiten(q - self.mean(theta)[:, cols], cols)
         s = np.exp(theta[:, 5:6])
-        return np.sum(-0.5 * ((q - mu) / s) ** 2 - np.log(s) - 0.5 * np.log(2 * np.pi), axis=1)
+        return np.sum(-0.5 * (e / s) ** 2 - np.log(s) - 0.5 * np.log(2 * np.pi), axis=1) + lj
 
     def cross_log_lik(self, theta, cols, y):
         """log p(y_c | theta_i) for every particle i and cell c: (len(theta), len(y))"""
-        assert self.noise_rho == 0.0, "the likelihood assumes independent noise"
-        mu = self.mean(theta)[:, cols]
+        mu, lj = self._whiten(self.mean(theta)[:, cols], cols)
+        y, _ = self._whiten(y, cols)
         s2 = np.exp(2 * theta[:, 5])[:, None]
         d2 = (y * y).sum(1)[None, :] - 2 * mu @ y.T + (mu * mu).sum(1)[:, None]
-        return -0.5 * np.maximum(d2, 0.0) / s2 - len(cols) * (theta[:, 5:6] + 0.5 * np.log(2 * np.pi))
+        return -0.5 * np.maximum(d2, 0.0) / s2 - len(cols) * (theta[:, 5:6] + 0.5 * np.log(2 * np.pi)) + lj
 
     def canonical(self, theta):
         return _sort_rates(theta)
