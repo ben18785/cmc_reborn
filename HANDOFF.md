@@ -313,7 +313,7 @@ All v3 CMC examples were rerun (CMC methods only, 3 seeds, 78 fits) to record ES
 
 | | sd log ED | ESS fraction | clipped |
 |---|---|---|---|
-| all non-transfection examples (22 example x method) | 0.12-0.82 | 0.50-1.00 | 0.000 |
+| all non-transfection examples (21 example x method) | 0.12-0.82 | 0.50-1.00 | 0.000 |
 | tf_sim, tf_ssa_sim (well-specified twins) | 0.81-1.10 | 0.87-0.89 | 0.000 |
 | tf_ssa_egfp (real) | 0.88-1.00 | 0.21-0.24 | 0.004 |
 | tf_egfp, tf_d2egfp (real) | 0.82-1.15 | 0.002-0.007 | 0.08-0.54 |
