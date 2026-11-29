@@ -1,0 +1,95 @@
+# Deliberate misspecification (branch misspec). Does plain CMC become unstable whenever the fitted
+# model is wrong (as on the real transfection data; HANDOFF 4.9), does the stability flag catch it,
+# and does the fallback (stochastic approximation + relative coarsening c = 0.1) settle it?
+# Two v3 examples, the data simulated from a slightly changed model (`generator`), the original model
+# fitted. Two strengths each, plus strength 0 (the generator equal to the fitted model) as a control:
+#   growth_tracked: ligand depleted from the medium, L(t) = L exp(-delta t), delta = 0.005 (L down
+#                   33% by t = 80) and 0.02 (down 80%); the fitted model holds L constant
+#   bd_ssa_tracked: bursty transcription, `burst` molecules per event at rate k / burst (same mean,
+#                   Fano factor about 1.5 and 2.5); the fitted model makes one molecule per event
+# Methods: iter_mlp (plain CMC, v3 settings), sa_rc10 (the fallback: the usual sweeps as burn-in,
+# then as many SA sweeps, those pooled; as iter_mlp_sa_rc10x in config/tfdiag7.yaml) and npmle (the
+# exact-likelihood NPMLE of the fitted model, i.e. the target both CMC variants aim at).
+# theta ED is against the generator's population, which the wrong model need not recover.
+results: results_misspec
+seeds: [1, 2, 3]
+examples:
+  growth_d0:
+    kind: growth
+    experiment: misspec
+    model: &gm {noise_sd: 0.1, design: tracked}
+    generator: {kind: growth_depletion, model: {noise_sd: 0.1, design: tracked, delta: 0.0}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    methods: [iter_mlp, sa_rc10_growth, npmle]
+  growth_d005:
+    kind: growth
+    experiment: misspec
+    model: *gm
+    generator: {kind: growth_depletion, model: {noise_sd: 0.1, design: tracked, delta: 0.005}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    methods: [iter_mlp, sa_rc10_growth, npmle]
+  growth_d02:
+    kind: growth
+    experiment: misspec
+    model: *gm
+    generator: {kind: growth_depletion, model: {noise_sd: 0.1, design: tracked, delta: 0.02}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    methods: [iter_mlp, sa_rc10_growth, npmle]
+  bd_b1:
+    kind: bd_ssa
+    experiment: misspec
+    model: &bm {design: tracked}
+    generator: {kind: bd_burst, model: {design: tracked, burst: 1}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings: &bs {n_particles: 20000, n_fit: 16000, n_reps: 2}
+    methods: [iter_mlp, sa_rc10_bd, npmle]
+  bd_b2:
+    kind: bd_ssa
+    experiment: misspec
+    model: *bm
+    generator: {kind: bd_burst, model: {design: tracked, burst: 2}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings: *bs
+    methods: [iter_mlp, sa_rc10_bd, npmle]
+  bd_b4:
+    kind: bd_ssa
+    experiment: misspec
+    model: *bm
+    generator: {kind: bd_burst, model: {design: tracked, burst: 4}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings: *bs
+    methods: [iter_mlp, sa_rc10_bd, npmle]
+methods:
+  iter_mlp: {kind: iterate, ratio: mlp}
+  sa_rc10_growth:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 240
+    settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, coarsen_rel: 0.1}
+  sa_rc10_bd:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 320
+    settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, coarsen_rel: 0.1}
+  npmle:
+    kind: external
+    tool: npmle
+    n_grid: 4000
+    n_new: 3000
+    n_rounds: 8
+    minutes: 240
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}
