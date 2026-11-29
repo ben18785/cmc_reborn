@@ -184,3 +184,30 @@ def test_birth_death_tracked_exact_likelihood():
     freq = np.mean(np.all(sims == target, axis=1))
     exact = np.exp(m.block_log_lik(theta, m.blocks[0], target[None])[0])
     assert abs(freq - exact) < 4 * np.sqrt(exact / 200000) + 1e-4
+
+
+def test_growth_depletion_generator():
+    from cmc.models import GrowthDepletion
+    m0, m = GrowthFactor(design="tracked"), GrowthDepletion(delta=0.0, design="tracked")
+    theta = m0.sample_population(50, np.random.default_rng(0))
+    assert np.allclose(m.latent(theta), m0.latent(theta), atol=1e-6)  # delta = 0: the fitted model
+    RT, k1, km1, kdeg, kdegs = np.exp(theta[0])
+    md = GrowthDepletion(delta=0.02, design="tracked")
+    lat = md.latent(theta[:1])[0]
+    for k, (L, t) in enumerate(md.conds):
+        f = lambda _t, x: [RT * kdeg - k1 * L * np.exp(-0.02 * _t) * x[0] + km1 * x[1] - kdeg * x[0],
+                           k1 * L * np.exp(-0.02 * _t) * x[0] - km1 * x[1] - kdegs * x[1]]
+        sol = solve_ivp(f, (0, t), [0.0, 0.0], rtol=1e-10, atol=1e-6, method="LSODA")
+        assert np.allclose(lat[2 * k:2 * k + 2], np.log(sol.y[:, -1]), atol=1e-5)
+
+
+def test_bd_burst_generator_mean_and_overdispersion():
+    from cmc.models import BirthDeathBurst, BirthDeathSSA
+    rng = np.random.default_rng(1)
+    m0, m = BirthDeathSSA(times=(6.0,)), BirthDeathBurst(burst=4, times=(6.0,))
+    theta = np.tile(m0.pop_mean, (4000, 1))
+    x0, x = m0.simulate(theta, rng), m.simulate(theta, rng)
+    mu = m0.latent_cols(theta[:1], [0, 1])[0]
+    assert np.allclose(x.mean(0), mu, rtol=0.05) and np.allclose(x0.mean(0), mu, rtol=0.05)
+    fano = x.var(0) / x.mean(0)
+    assert np.all(fano > 1.8) and np.all(x0.var(0) / x0.mean(0) < 1.2)

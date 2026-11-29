@@ -54,8 +54,11 @@ if "residuals" in ex:
         return [model.simulate(th, rng, noise=True) + R.mean(0)]
     data, replicate = transplant(), transplant()
 else:
-    data = make_snapshot_data(model, ex["n_cells"], rng)
-    replicate = make_snapshot_data(model, ex["n_cells"], rng)
+    # misspecified data (config/misspec.yaml): `generator` simulates the data from a perturbed model
+    # with the same parameters and blocks, while the example's own model is the one fitted
+    gen = make_model(ex["generator"]["kind"], **ex["generator"].get("model", {})) if "generator" in ex else model
+    data = make_snapshot_data(gen, ex["n_cells"], rng)
+    replicate = make_snapshot_data(gen, ex["n_cells"], rng)
 truth = model.canonical(model.sample_population({**cfg["settings"], **ex.get("settings", {})}["n_truth"], rng))
 floor = []
 for d, r in zip(data, replicate):

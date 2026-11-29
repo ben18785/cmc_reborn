@@ -295,6 +295,54 @@ class GrowthFactor(Model):
         return self.pop_mean + self.pop_sd * rng.standard_normal((n, self.p))
 
 
+class GrowthDepletion(GrowthFactor):
+    """Misspecified-data generator (config/misspec.yaml): GrowthFactor, but the ligand is depleted
+    from the medium, L(t) = L exp(-delta t), which the fitted model (constant L) lacks. No closed
+    form, so the ODE is integrated with classical RK4 (step `dt`, vectorised over cells);
+    delta = 0 reproduces GrowthFactor. Used only to simulate data, never fitted."""
+
+    def __init__(self, delta=0.01, dt=0.01, **kw):
+        super().__init__(**kw)
+        self.delta, self.dt = float(delta), float(dt)
+        self.meta.update(delta=self.delta)
+
+    def _solve(self, theta, L0, times):
+        RT, k1, km1, kdeg, kdegs = np.exp(theta).T
+        R, P = np.zeros(len(theta)), np.zeros(len(theta))
+
+        def f(t, R, P):
+            kL = k1 * L0 * np.exp(-self.delta * t)
+            return RT * kdeg - kL * R + km1 * P - kdeg * R, kL * R - km1 * P - kdegs * P
+        out, t = [], 0.0
+        for tt in times:
+            n = max(1, int(round((tt - t) / self.dt)))
+            h = (tt - t) / n
+            for _ in range(n):
+                a1, b1 = f(t, R, P)
+                a2, b2 = f(t + h / 2, R + h / 2 * a1, P + h / 2 * b1)
+                a3, b3 = f(t + h / 2, R + h / 2 * a2, P + h / 2 * b2)
+                a4, b4 = f(t + h, R + h * a3, P + h * b3)
+                R = R + h / 6 * (a1 + 2 * a2 + 2 * a3 + a4)
+                P = P + h / 6 * (b1 + 2 * b2 + 2 * b3 + b4)
+                t += h
+            out.append((R.copy(), P.copy()))
+        return out
+
+    def latent(self, theta):
+        out = np.empty((theta.shape[0], 2 * len(self.conds)))
+        times = sorted({t for _, t in self.conds})
+        for L in sorted({L for L, _ in self.conds}):
+            sol = dict(zip(times, self._solve(theta, L, times)))
+            for k, (L2, t) in enumerate(self.conds):
+                if L2 == L:
+                    out[:, 2 * k] = np.log(np.maximum(sol[t][0], 1e-12))
+                    out[:, 2 * k + 1] = np.log(np.maximum(sol[t][1], 1e-12))
+        return out
+
+    def latent_cols(self, theta, cols):
+        return self.latent(theta)[:, np.asarray(cols)]
+
+
 # --------------------------------------------------------------------------
 class GeneExpression(Model):
     """Induced transcription of three genes with cell-to-cell rate variation.
@@ -465,6 +513,24 @@ class BirthDeathSSA(SSAModel):
 
     def sample_population(self, n, rng):
         return rng.multivariate_normal(self.pop_mean, self.pop_cov, size=n)
+
+
+class BirthDeathBurst(BirthDeathSSA):
+    """Misspecified-data generator (config/misspec.yaml): BirthDeathSSA with bursty transcription,
+    each transcription event making `burst` molecules at rate k / burst, so the mean is unchanged
+    but the copy numbers are overdispersed (Fano factor about (burst + 1) / 2 instead of 1) and the
+    trajectories jump. The fitted model (one molecule per event) lacks this. burst = 1 is
+    BirthDeathSSA. Used only to simulate data, never fitted."""
+
+    def __init__(self, burst=2, **kw):
+        super().__init__(**kw)
+        self.burst = int(burst)
+        self.stoich = np.array([[self.burst, 0], [-1, 0], [0, self.burst], [0, -1]])
+        self.meta.update(burst=self.burst)
+
+    def propensity(self, x, r):
+        b = self.burst
+        return np.stack([r[:, 0] / b, r[:, 2] * x[:, 0], r[:, 1] / b, r[:, 3] * x[:, 1]], axis=1)
 
 
 class FeedbackSSA(SSAModel):
@@ -746,6 +812,8 @@ MODELS = {
     "growth": GrowthFactor,
     "gene": GeneExpression,
     "bd_ssa": BirthDeathSSA,
+    "growth_depletion": GrowthDepletion,
+    "bd_burst": BirthDeathBurst,
     "feedback_ssa": FeedbackSSA,
     "fish": FunctionalResponse,
     "transfection": Transfection,
