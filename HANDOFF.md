@@ -237,7 +237,45 @@ CI runs of a method subset always fail the `summarise` job (the other fits are n
 artifacts); this is expected and harmless. Fit runs: NEB 46107220871, PEPSDI 46155816385, mlnpe_sub
 46169927637, NPMLE 46107214296, NPAG/ML-NPE 46107200999/46107207582/46116305242.
 Open issue: CMC fits the real ODE transfection data poorly and unstably (eGFP data ED 0.026-1.589 across
-runs), cause not established.
+runs); diagnosed in 4.9 (branch `tf-diagnose`).
+
+### 4.9 Why CMC fails on the real ODE transfection data (branch `tf-diagnose`, `config/tfdiag{,2,3,4}.yaml`)
+Four rounds of fits (3 seeds each, 150 sweeps, v3 settings; `results_tfdiag*/report/report.md` and
+`traces.png`, made by `workflow/scripts/tfdiag_report.py`). Per-sweep diagnostics added to `iterate_blocks`:
+smallest ESS straight after a reweighting, fraction of clipped log ratios, the classifier's log ratio
+at the observed cells ("cell score").
+1. CMC never settles on the real data: its data ED swings over the second half of every run (eGFP
+   0.02-2, d2eGFP 0.07-3.8); the reported final fit depends on the sweep the run stops at.
+2. The particle machinery and the target are fine: replacing the classifier by the exact EM multiplier
+   (`ratio: exact`, everything else unchanged) settles within a few sweeps at the NPMLE's fit (eGFP 0.011,
+   d2eGFP 0.041). The classifier is the problem: on real data a reweighting leaves 0.1-1% effective
+   particles and clips 10-55% of the log ratios; on the twin 88% and none. Cell scores: median 4.7 (eGFP),
+   8.5 (d2eGFP) against 0.04 on the twin, i.e. the classifier tells the real cells from every simulated
+   population almost perfectly.
+3. Tuning does not fix it: iterate averaging, damping (0.5, 0.25), 4x training sample, ESS-triggered
+   resampling, re-blocking into 3x10 times all leave the swings (damping narrows them).
+4. The model cannot reproduce the shape of the real time courses. Even each cell's best ODE curve leaves a
+   residual with a systematic shape shared across cells (mean residual -0.14 to +0.09 over the time course
+   for d2eGFP, about +-0.06 for eGFP: the real cells switch on later and more sharply), plus smooth
+   cell-specific deviations (lag-1 autocorrelation about 0.8). A linear classifier separates real cells from
+   cells simulated from the exact fit (cross-validated AUC 0.81 eGFP, 0.88 d2eGFP; 0.50 on the twins). The
+   exact likelihood absorbs the misfit by inflating sigma (0.05-0.10, against white noise about 0.015 in the
+   data's high principal components).
+5. Correlated noise alone is not the cause: a twin with AR(1) noise (correlation 0.95) fitted with the
+   independent-noise model behaves like the plain twin; AR(1)-noise models on the real data (`noise_rho`
+   0.9/0.95, exact AR likelihood added) help (eGFP median ED 0.22 -> 0.07) but do not settle CMC.
+6. Confirmed with known truth (round 4, residual-transplant twins: twin cells' noise-free curves plus real
+   cells' best-fit residuals, `workflow/scripts/tf_residuals.py`): CMC reproduces the real-data failure
+   exactly (ESS 0.3-0.8%, cell scores median 4.5 / 8.2) while the oracle settles. Adding only the real
+   cells' mean residual curve to the twin's independent noise is enough (60% clipped).
+Mechanism: when no population of the model can reproduce the data, the observed cells lie where no
+simulated population puts mass along some direction. The classifier must extrapolate the density ratio
+there; its ratios are extreme and change with every refit, so the reweighting swings instead of
+converging. The exact likelihood has Gaussian tails everywhere and simply settles at the best (misspecified)
+fit. So CMC's instability is a symptom of model misspecification (arguably a useful diagnostic), not of
+the algorithm. Mitigation: restricting the classifier to the 6 leading principal components settles it
+on the real data (eGFP median ED 0.028, d2eGFP 0.085) and on the full transplant twins, but not when only
+the mean residual is added, so it is not a general fix.
 
 ## 5. Corrections to earlier statements
 - Earlier summaries called likelihood-free "evaluations" simulations. They were mostly
