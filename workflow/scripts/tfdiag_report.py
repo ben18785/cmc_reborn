@@ -17,6 +17,8 @@ import matplotlib
 import numpy as np
 
 matplotlib.use("Agg")
+from cmc.metrics import energy_distance  # noqa: E402
+from cmc.models import _sort_rates  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 
 ap = argparse.ArgumentParser()
@@ -29,18 +31,19 @@ runs = defaultdict(list)
 for d in a.fits:
     for f in sorted(glob.glob(os.path.join(d, "*", "*_seed*.json"))):
         r = json.load(open(f))
+        r["_file"] = f
         runs[(r["example"], r["method"])].append(r)
 
 rows = ["| example | method | final data ED | 2nd-half median | 2nd-half min | 2nd-half max | final θ ED | "
-        "min ESS after reweighting | clipped | sd log offset | sd log σ | minutes |",
-        "|" + "---|" * 12]
+        "θ ED without σ | min ESS after reweighting | clipped | sd log offset | sd log σ | minutes |",
+        "|" + "---|" * 13]
 examples = sorted({e for e, _ in runs})
 fig, axes = plt.subplots(len(examples), 1, figsize=(9, 2.6 * len(examples)), squeeze=False)
 for ax, e in zip(axes[:, 0], examples):
     for (e2, m), rs in sorted(runs.items()):
         if e2 != e:
             continue
-        fin, med, lo, hi, th, essm, clip, sdo, sds, mins = ([] for _ in range(10))
+        fin, med, lo, hi, th, th5, essm, clip, sdo, sds, mins = ([] for _ in range(11))
         for k, r in enumerate(rs):
             h = [x for x in r["history"] if x.get("ed_fit_mean") is not None]
             v = np.array([x["ed_fit_mean"] for x in h])
@@ -51,6 +54,13 @@ for ax, e in zip(axes[:, 0], examples):
             hi.append(half.max())
             if r["final"].get("ed_theta") is not None:
                 th.append(r["final"]["ed_theta"])
+                # theta ED on the five parameters other than sigma (the residual-transplant twins'
+                # sigma is not meaningful), canonical labels as in fit.py
+                res = os.path.dirname(os.path.dirname(os.path.dirname(r["_file"])))
+                truth = np.load(os.path.join(res, "data", f"{e}_seed{r['seed']}.npz"))["truth"]
+                pop = np.load(r["_file"].replace(".json", ".npz"))["pop_draws"][0]
+                if len(truth):
+                    th5.append(energy_distance(_sort_rates(pop)[:, :5], truth[:, :5], rng=np.random.default_rng(0)))
             if "ess_pre_min" in h[-1]:
                 N = r["settings"]["n_particles"]
                 essm.append(np.median([x["ess_pre_min"] for x in h[len(h) // 2:]]) / N)
@@ -64,7 +74,7 @@ for ax, e in zip(axes[:, 0], examples):
 
         def f(x, p=3):
             return f"{np.mean(x):.{p}f}" if len(x) else "--"
-        rows.append(f"| {e} | {m} | {f(fin)} | {f(med)} | {f(lo)} | {f(hi)} | {f(th)} | {f(essm)} | {f(clip)} | "
+        rows.append(f"| {e} | {m} | {f(fin)} | {f(med)} | {f(lo)} | {f(hi)} | {f(th)} | {f(th5)} | {f(essm)} | {f(clip)} | "
                     f"{f(sdo, 2)} | {f(sds, 2)} | {f(mins, 0)} |")
     ax.set_yscale("log")
     ax.set_title(e, fontsize=9)

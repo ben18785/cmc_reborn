@@ -55,6 +55,8 @@ class Settings:
                         # (computed from the observed data, applied identically to data and simulations)
     step_decay: float = 0.0  # > 0: stochastic approximation, step (step_burn / sweep)^step_decay after
     step_burn: int = 30      # the first step_burn sweeps (which use `step`)
+    jitter_step: bool = False  # True: the Liu-West jitter variance scales with the step,
+                               # 1 - a^2 = (1 - shrink^2) * step, so the move vanishes as the step does
     hidden: tuple = (64, 64)  # mlp classifier: hidden layers and L2 penalty
     alpha: float = 1e-3
     coarsen: float = 0.0  # > 0: the classifier sees data and simulations plus fresh N(0, coarsen^2) noise
@@ -193,7 +195,8 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
             if sweep >= s.n_sweeps - 10:
                 cell_acc[j].append(score_c)
             if s.rejuv == "always" or ess(logw) < s.ess_frac * N:
-                theta = rejuvenate(model, theta, logw, s.shrink, rng)
+                a_k = np.sqrt(1 - (1 - s.shrink ** 2) * min(step, 1.0)) if s.jitter_step else s.shrink
+                theta = rejuvenate(model, theta, logw, a_k, rng)
                 lat = model.latent(theta)
                 n_solves += 0 if model.stochastic_sim else N
                 logw = np.full(N, -np.log(N))

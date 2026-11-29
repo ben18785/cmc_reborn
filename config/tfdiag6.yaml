@@ -1,0 +1,62 @@
+# Diagnosis of CMC on the ODE transfection data, round 6 (branch tf-diagnose; see HANDOFF 4.9).
+# Round 5: the stochastic-approximation schedule (decreasing step, iterate averaging) helped most, but
+# the per-sweep fit still swung at small steps and degraded on the mean-residual twin: the Liu-West
+# jitter after every sweep (which keeps only the population's mean and covariance) does not shrink with
+# the step, so with small steps it, not the data, shapes the population. Consistent versions:
+#   iter_mlp_sa_jit     SA, jitter variance proportional to the step (jitter_step)
+#   iter_mlp_sa_ess     SA, resample-move only when the ESS falls below half
+#   iter_mlp_sa_jit_c10 SA with jitter_step, plus coarsening h = 0.1
+results: results_tfdiag6
+seeds: [1, 2, 3]
+examples:
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: &m [iter_mlp_sa_jit, iter_mlp_sa_ess, iter_mlp_sa_jit_c10]
+  tf_egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *m
+  tf_d2egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods: *m
+  tf_sim_rfull_d2egfp:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    residuals: {file: data/transfection/residuals_d2egfp.npz, mode: full}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *m
+  tf_sim_rmean_d2egfp:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    residuals: {file: data/transfection/residuals_d2egfp.npz, mode: mean}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *m
+methods:
+  iter_mlp_sa_jit: {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, jitter_step: true}}
+  iter_mlp_sa_ess: {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, rejuv: ess}}
+  iter_mlp_sa_jit_c10: {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, jitter_step: true, coarsen: 0.1}}
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}
