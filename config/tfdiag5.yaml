@@ -1,0 +1,71 @@
+# Diagnosis of CMC on the ODE transfection data, round 5 (branch tf-diagnose; rounds 1-4 are
+# config/tfdiag*.yaml, findings in HANDOFF 4.9). The model is slightly misspecified (systematic shape
+# residual of about 5% in eGFP); with ~2500 cells a flexible classifier detects it, its ratios become
+# extreme and the iteration swings. Candidate remedies that do not change the model:
+#   iter_mlp_sa        stochastic approximation: step (30/sweep)^0.7 after 30 sweeps (sum of steps
+#                      infinite, of squares finite), 300 sweeps, the last 100 pooled
+#   iter_mlp_reps32    32 noise draws per particle instead of 4 (is the swing Monte Carlo noise in
+#                      the heavy-tailed multiplier?)
+#   iter_mlp_small     lower-capacity classifier: one hidden layer of 16, L2 penalty 0.1
+#   iter_logistic2     logistic regression on quadratic features (matches means and covariances)
+#   iter_mlp_coarse05, _coarse10  matching up to a tolerance: data and simulations both get fresh
+#                      N(0, h^2) noise before the classifier (h = 0.05, 0.1)
+# Examples: the twin (no-harm control), the real data, and the residual-transplant twins of round 4
+# (known truth with the real data's misspecification).
+results: results_tfdiag5
+seeds: [1, 2, 3]
+examples:
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: &m [iter_mlp_sa, iter_mlp_reps32, iter_mlp_small, iter_logistic2, iter_mlp_coarse05, iter_mlp_coarse10]
+  tf_egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *m
+  tf_d2egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods: *m
+  tf_sim_rfull_d2egfp:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    residuals: {file: data/transfection/residuals_d2egfp.npz, mode: full}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *m
+  tf_sim_rmean_d2egfp:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    residuals: {file: data/transfection/residuals_d2egfp.npz, mode: mean}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *m
+methods:
+  iter_mlp_sa: {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100}}
+  iter_mlp_reps32: {kind: iterate, ratio: mlp, settings: {n_reps: 32}}
+  iter_mlp_small: {kind: iterate, ratio: mlp, settings: {hidden: [16], alpha: 0.1}}
+  iter_logistic2: {kind: iterate, ratio: logistic2}
+  iter_mlp_coarse05: {kind: iterate, ratio: mlp, settings: {coarsen: 0.05}}
+  iter_mlp_coarse10: {kind: iterate, ratio: mlp, settings: {coarsen: 0.1}}
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}

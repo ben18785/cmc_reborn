@@ -53,6 +53,12 @@ class Settings:
     avg_last: int = 0  # > 0: return the particles of the last `avg_last` sweeps pooled (iterate averaging)
     features: str = ""  # "pcaK": the classifier sees the K leading principal components of each block
                         # (computed from the observed data, applied identically to data and simulations)
+    step_decay: float = 0.0  # > 0: stochastic approximation, step (step_burn / sweep)^step_decay after
+    step_burn: int = 30      # the first step_burn sweeps (which use `step`)
+    hidden: tuple = (64, 64)  # mlp classifier: hidden layers and L2 penalty
+    alpha: float = 1e-3
+    coarsen: float = 0.0  # > 0: the classifier sees data and simulations plus fresh N(0, coarsen^2) noise
+                          # (matching up to a tolerance; the target becomes the NPMLE of the coarsened model)
 
     def to_dict(self):
         return asdict(self)
@@ -145,8 +151,12 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
             raise ValueError(s.features)
         else:
             feat[j] = lambda Y: Y
+        if s.coarsen > 0:
+            feat[j] = (lambda Y, g=feat[j]: g(Y + s.coarsen * rng.standard_normal(Y.shape)))
     for sweep in range(s.n_sweeps):
         step = s.step if sweep < s.step_frac * s.n_sweeps else 1.0
+        if s.step_decay > 0 and sweep >= s.step_burn:
+            step = s.step * (s.step_burn / (sweep + 1)) ** s.step_decay
         ess_pre, frac_clip, cq = [], [], []
         for j in rng.permutation(fit_blocks):
             cols = model.blocks[j]
@@ -157,7 +167,8 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
             else:
                 est = targets.get(j)
                 if est is None or s.ratio != "kde":
-                    est = make_ratio(s.ratio, model.discrete, rng, seed=int(rng.integers(1 << 31)))
+                    est = make_ratio(s.ratio, model.discrete, rng, seed=int(rng.integers(1 << 31)),
+                                     hidden=tuple(s.hidden), alpha=s.alpha)
                     targets[j] = est
                 idx = systematic_resample(logw, s.n_fit, rng)
                 q_train = model.observe_cols(lat[idx], cols, rng) if s.noise else lat[idx][:, cols]

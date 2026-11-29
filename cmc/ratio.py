@@ -154,9 +154,9 @@ class VineJointRatio:
         return lt - lp
 
 
-def make_ratio(kind, discrete, rng, seed=0):
+def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3):
     if kind == "kde":
         return KdeRatio(discrete=discrete, rng=rng)
     if kind in ("logistic2", "logistic_bins", "mlp"):
-        return ClassifierRatio(kind=kind, discrete=discrete, seed=seed)
+        return ClassifierRatio(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha)
     raise ValueError(kind)
