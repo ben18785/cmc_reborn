@@ -108,3 +108,15 @@ def test_transfection_ar_likelihood():
     big = np.repeat(th[:1], 20000, 0)
     e = (m.simulate_cols(big, np.arange(30), rng) - m.mean(big)) / 0.2
     assert abs(e.std() - 1) < 0.02 and abs(np.corrcoef(e[:, 10], e[:, 11])[0, 1] - rho) < 0.02
+
+
+def test_coarsened_classifier_blurs_in_feature_space():
+    """Relative coarsening: noise sd = coarsen x the data's feature sd; counts stay finite (log1p first)."""
+    from cmc.ratio import ClassifierRatio
+    rng = np.random.default_rng(0)
+    d = rng.poisson(3, (400, 2)).astype(float)
+    s = rng.poisson(3, (400, 2)).astype(float)
+    c = ClassifierRatio(kind="logistic2", discrete=True, coarsen=0.1).fit(d, s)
+    assert np.allclose(c._h, 0.1 * np.log1p(d).std(0))
+    lr = c.log_ratio(s)
+    assert np.all(np.isfinite(lr)) and abs(np.mean(lr)) < 0.5

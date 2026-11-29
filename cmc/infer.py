@@ -61,6 +61,8 @@ class Settings:
     alpha: float = 1e-3
     coarsen: float = 0.0  # > 0: the classifier sees data and simulations plus fresh N(0, coarsen^2) noise
                           # (matching up to a tolerance; the target becomes the NPMLE of the coarsened model)
+    coarsen_rel: float = 0.0  # > 0: the same, inside the classifier, with sd coarsen_rel x the data's sd of
+                              # each feature (dimensionless; see ratio.ClassifierRatio)
 
     def to_dict(self):
         return asdict(self)
@@ -170,7 +172,7 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
                 est = targets.get(j)
                 if est is None or s.ratio != "kde":
                     est = make_ratio(s.ratio, model.discrete, rng, seed=int(rng.integers(1 << 31)),
-                                     hidden=tuple(s.hidden), alpha=s.alpha)
+                                     hidden=tuple(s.hidden), alpha=s.alpha, coarsen=s.coarsen_rel)
                     targets[j] = est
                 idx = systematic_resample(logw, s.n_fit, rng)
                 q_train = model.observe_cols(lat[idx], cols, rng) if s.noise else lat[idx][:, cols]

@@ -60,9 +60,18 @@ class ClassifierRatio:
     """kind: 'logistic2' (logistic regression on quadratic features; exact for
     Gaussian blocks) or 'mlp' (two hidden layers, early stopping)."""
 
-    def __init__(self, kind="mlp", discrete=False, seed=0, hidden=(64, 64), alpha=1e-3):
+    def __init__(self, kind="mlp", discrete=False, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0):
         self.kind, self.discrete, self.seed = kind, discrete, seed
         self.hidden, self.alpha = hidden, alpha
+        # coarsen > 0: matching up to a tolerance. Every sample the classifier sees (data, simulations,
+        # evaluation points) gets fresh Gaussian noise with sd coarsen x the data's sd of that feature
+        # (in feature space, i.e. after log1p for counts). The same Gaussian blur on both
+        # distributions is injective, so a population that reproduces the data is still a fixed point.
+        self.coarsen = coarsen
+        self._rng = np.random.default_rng(seed + 1)
+
+    def _blur(self, x):
+        return x + self._h * self._rng.standard_normal(x.shape) if self.coarsen > 0 else x
 
     def _make(self):
         from sklearn.linear_model import LogisticRegression
@@ -104,6 +113,9 @@ class ClassifierRatio:
         """`weight`: optional per-cell weights on the data (mean 1), e.g. Bayesian bootstrap."""
         x1 = _features(data, self.discrete)
         x0 = _features(sim, self.discrete)
+        if self.coarsen > 0:
+            self._h = self.coarsen * x1.std(0)
+        x1, x0 = self._blur(x1), self._blur(x0)
         X = np.vstack([x1, x0])
         y = np.r_[np.ones(len(x1)), np.zeros(len(x0))]
         clf = self._make()
@@ -118,7 +130,7 @@ class ClassifierRatio:
         return self
 
     def log_ratio(self, q):
-        x = _features(q, self.discrete)
+        x = self._blur(_features(q, self.discrete))
         p = self.clf.predict_proba(x)[:, 1]
         p = np.clip(p, 1e-12, 1 - 1e-12)
         return np.log(p) - np.log1p(-p) + self.offset
@@ -154,9 +166,9 @@ class VineJointRatio:
         return lt - lp
 
 
-def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3):
+def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0):
     if kind == "kde":
         return KdeRatio(discrete=discrete, rng=rng)
     if kind in ("logistic2", "logistic_bins", "mlp"):
-        return ClassifierRatio(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha)
+        return ClassifierRatio(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha, coarsen=coarsen)
     raise ValueError(kind)

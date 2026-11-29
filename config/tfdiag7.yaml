@@ -1,0 +1,230 @@
+# Round 7 of the transfection diagnosis (branch tf-diagnose; HANDOFF 4.9). Round 6: the stochastic-
+# approximation schedule (step (burn/sweep)^0.7 after a burn-in, last sweeps pooled) together with
+# coarsening (data and simulations blurred by the same Gaussian noise before the classifier, so
+# differences below the noise scale stop counting) settles CMC on the real data and on the
+# misspecified twins without harming the well-specified twin; neither does alone. Here the noise is
+# relative (coarsen_rel c: sd c x the data's sd of each classifier feature, after log1p for counts),
+# so one dimensionless c can serve every example.
+#   A (transfection): sensitivity to c = 0.03, 0.1, 0.3 (round 6's h = 0.1 is about c = 0.1)
+#   B (other v3 examples, same data as config/v3.yaml): SA + c = 0.1 (iter_mlp_sa_rc10x: the
+#     example's usual sweeps as burn-in, then as many SA sweeps, pooled) against v3's iter_mlp.
+#     Fish (bins classifier on counts) is left out.
+results: results_tfdiag7
+seeds:
+- 1
+- 2
+- 3
+examples:
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - iter_mlp_sa_rc03
+    - iter_mlp_sa_rc10
+    - iter_mlp_sa_rc30
+  tf_egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - iter_mlp_sa_rc03
+    - iter_mlp_sa_rc10
+    - iter_mlp_sa_rc30
+  tf_d2egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - iter_mlp_sa_rc03
+    - iter_mlp_sa_rc10
+    - iter_mlp_sa_rc30
+  tf_sim_rmean_d2egfp:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    residuals:
+      file: data/transfection/residuals_d2egfp.npz
+      mode: mean
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - iter_mlp_sa_rc03
+    - iter_mlp_sa_rc10
+    - iter_mlp_sa_rc30
+  linear_bayes:
+    kind: linear
+    model:
+      p: 5
+      n_blocks: 24
+      d: 2
+      sigma: 0.5
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 80
+    methods:
+    - iter_mlp_sa_rc10x
+    settings:
+      step_burn: 40
+      avg_last: 40
+      step_decay: 0.7
+      coarsen_rel: 0.1
+  growth_snapshot:
+    kind: growth
+    model:
+      noise_sd: 0.1
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 80
+    methods:
+    - iter_mlp_sa_rc10x
+    settings:
+      step_burn: 40
+      avg_last: 40
+      step_decay: 0.7
+      coarsen_rel: 0.1
+  gene_n2000:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 80
+    methods:
+    - iter_mlp_sa_rc10x
+    settings:
+      step_burn: 40
+      avg_last: 40
+      step_decay: 0.7
+      coarsen_rel: 0.1
+  bd_ssa:
+    kind: bd_ssa
+    experiment: ssa
+    model:
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 80
+    settings:
+      n_particles: 40000
+      n_fit: 16000
+      n_reps: 2
+      step_burn: 40
+      avg_last: 40
+      step_decay: 0.7
+      coarsen_rel: 0.1
+    methods:
+    - iter_mlp_sa_rc10x
+  feedback_ssa:
+    kind: feedback_ssa
+    experiment: ssa
+    model:
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 80
+    settings:
+      n_particles: 40000
+      n_fit: 16000
+      n_reps: 2
+      step_burn: 40
+      avg_last: 40
+      step_decay: 0.7
+      coarsen_rel: 0.1
+    methods:
+    - iter_mlp_sa_rc10x
+  tf_ssa_sim:
+    kind: transfection_ssa
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 200
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+      step_burn: 100
+      avg_last: 100
+      step_decay: 0.7
+      coarsen_rel: 0.1
+    methods:
+    - iter_mlp_sa_rc10x
+  tf_ssa_egfp:
+    kind: transfection_ssa
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 200
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+      step_burn: 100
+      avg_last: 100
+      step_decay: 0.7
+      coarsen_rel: 0.1
+    methods:
+    - iter_mlp_sa_rc10x
+methods:
+  iter_mlp_sa_rc03:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 300
+    settings:
+      step_decay: 0.7
+      step_burn: 30
+      avg_last: 100
+      coarsen_rel: 0.03
+  iter_mlp_sa_rc10:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 300
+    settings:
+      step_decay: 0.7
+      step_burn: 30
+      avg_last: 100
+      coarsen_rel: 0.1
+  iter_mlp_sa_rc30:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 300
+    settings:
+      step_decay: 0.7
+      step_burn: 30
+      avg_last: 100
+      coarsen_rel: 0.3
+  iter_mlp_sa_rc10x:
+    kind: iterate
+    ratio: mlp
+bayes: {}
+settings:
+  n_particles: 80000
+  n_reps: 4
+  n_fit: 32000
+  ess_frac: 0.5
+  shrink: 0.95
+  clip: 8.0
+  step: 1.0
+  threads: 2
+  one_step_particles: 50000
+  n_truth: 20000
+  n_pop: 1000
+  rejuv: always
+  boot_workers: 4
