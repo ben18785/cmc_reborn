@@ -1,0 +1,294 @@
+# Calibration of the instability flag (branch tf-diagnose; HANDOFF 4.9). Plain CMC exactly as in
+# config/v3.yaml (same examples, data, seeds and settings; CMC methods only), rerun because the v3 fits
+# predate the per-sweep diagnostics (smallest ESS after a reweighting, fraction of clipped log ratios,
+# classifier score at the data). The flag (workflow/scripts/stability.py, rule `stability` in
+# workflow/diagnostics.smk) marks runs whose fit swings or whose reweighting collapses; flagged runs are
+# rerun with stochastic approximation + coarsening (config/tfdiag7.yaml).
+results: results_stability
+seeds:
+- 1
+- 2
+- 3
+examples:
+  scalar:
+    model: {}
+    n_cells: 4000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - iter_logistic
+    - iter_mlp
+  linear:
+    model:
+      p: 5
+      n_blocks: 24
+      d: 2
+      sigma: 0.5
+    n_cells: 2000
+    holdout:
+    - 5
+    - 11
+    - 17
+    - 23
+    n_sweeps: 40
+    methods:
+    - iter_logistic
+    - iter_mlp
+  growth:
+    model:
+      noise_sd: 0.1
+    n_cells: 2000
+    holdout:
+    - 3
+    - 9
+    n_sweeps: 40
+    methods:
+    - iter_logistic
+    - iter_mlp
+  gene:
+    model:
+      capture: 0.3
+    n_cells: 2000
+    holdout:
+    - 3
+    - 6
+    n_sweeps: 40
+    methods:
+    - iter_logistic
+    - iter_mlp
+  linear_bayes:
+    kind: linear
+    model:
+      p: 5
+      n_blocks: 24
+      d: 2
+      sigma: 0.5
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - iter_mlp
+  growth_snapshot:
+    kind: growth
+    model:
+      noise_sd: 0.1
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - iter_mlp
+  growth_tracked:
+    kind: growth
+    model:
+      noise_sd: 0.1
+      design: tracked
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - iter_mlp
+  gene_n2000:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - iter_mlp
+  gene_n8000:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 8000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - iter_mlp
+  gene_n32000:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 32000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - iter_mlp
+  bd_ssa:
+    kind: bd_ssa
+    experiment: ssa
+    model:
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    settings:
+      n_particles: 40000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - iter_mlp
+  feedback_ssa:
+    kind: feedback_ssa
+    experiment: ssa
+    model:
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    settings:
+      n_particles: 40000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - iter_mlp
+  bd_ssa_tracked:
+    kind: bd_ssa
+    experiment: ssa
+    model:
+      design: tracked
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - iter_mlp
+  feedback_ssa_tracked:
+    kind: feedback_ssa
+    experiment: ssa
+    model:
+      design: tracked
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - iter_mlp
+  fish_sim:
+    kind: fish
+    experiment: fish
+    model: {}
+    n_cells: 95
+    holdout: []
+    n_sweeps: 40
+    settings:
+      rejuv: ess
+      shrink: 0.99
+    methods:
+    - iter_bins
+  fish_real:
+    kind: fish
+    experiment: fish
+    data_csv: data/fish/functional_response.csv
+    model: {}
+    n_cells: 95
+    holdout: []
+    n_sweeps: 40
+    settings:
+      rejuv: ess
+      shrink: 0.99
+    methods:
+    - iter_bins
+  fish_sim_big:
+    kind: fish
+    experiment: fish
+    model: {}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    settings:
+      rejuv: ess
+      shrink: 0.99
+    methods:
+    - iter_bins
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - iter_mlp
+  tf_egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - iter_mlp
+  tf_d2egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - iter_mlp
+  tf_ssa_sim:
+    kind: transfection_ssa
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 100
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - iter_mlp
+  tf_ssa_egfp:
+    kind: transfection_ssa
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 100
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - iter_mlp
+methods:
+  iter_mlp:
+    kind: iterate
+    ratio: mlp
+  iter_bins:
+    kind: iterate
+    ratio: logistic_bins
+  iter_logistic:
+    kind: iterate
+    ratio: logistic2
+bayes: {}
+settings:
+  n_particles: 80000
+  n_reps: 4
+  n_fit: 32000
+  ess_frac: 0.5
+  shrink: 0.95
+  clip: 8.0
+  step: 1.0
+  threads: 2
+  one_step_particles: 50000
+  n_truth: 20000
+  n_pop: 1000
+  rejuv: always
+  boot_workers: 4

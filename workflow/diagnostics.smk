@@ -1,0 +1,75 @@
+"""Analyses of the transfection diagnosis (branch tf-diagnose; HANDOFF 4.9). The fits come from the
+main Snakefile, run on GitHub Actions with config/tfdiag*.yaml and config/stability.yaml; this file
+only summarises them (fits are read as params, so nothing here reruns a fit). Local:
+
+    snakemake -s workflow/diagnostics.smk --use-conda --cores 1
+"""
+
+ENV = "envs/cmc.yaml"
+CODE = ["cmc/models.py", "cmc/infer.py", "cmc/ratio.py", "cmc/metrics.py"]
+ROUNDS = ["results_tfdiag", "results_tfdiag2", "results_tfdiag3", "results_tfdiag4", "results_tfdiag5",
+          "results_tfdiag6", "results_tfdiag7"]
+
+
+rule all_diagnostics:
+    input:
+        expand("{res}/report/report.md", res=ROUNDS),
+        expand("data/transfection/residuals_{e}.npz", e=["egfp", "d2egfp"]),
+        "results_tfdiag/figures/tf_fit_vs_data.png",
+        "results_stability/report/stability.md",
+
+
+# per round: data ED per sweep and its swing, theta ED, ESS after reweighting, clipped fraction
+rule tfdiag_report:
+    input:
+        code=CODE + ["workflow/scripts/tfdiag_report.py"],
+    output:
+        "{res}/report/report.md",
+        "{res}/report/traces.png",
+    wildcard_constraints:
+        res="results_tfdiag[0-9]*",
+    params:
+        fits="{res}/fits",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/tfdiag_report.py --fits {params.fits} --out {wildcards.res}/report"
+
+
+# real cells' residuals from their best ODE curve (input to the residual-transplant twins, tfdiag4/5)
+rule tf_residuals:
+    input:
+        code=CODE + ["workflow/scripts/tf_residuals.py", "workflow/scripts/tf_common.py"],
+        data="results_tfdiag/data/tf_{e}_seed1.npz",
+        fits=expand("results_tfdiag/fits/tf_{{e}}/iter_exact_seed{k}.npz", k=[1, 2, 3]),
+    output:
+        "data/transfection/residuals_{e}.npz",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/tf_residuals.py --data {input.data} --fits {input.fits} --out {output}"
+
+
+rule tf_fit_vs_data:
+    input:
+        code=CODE + ["workflow/scripts/tf_fit_vs_data.py", "workflow/scripts/tf_common.py"],
+        data=expand("results_tfdiag/data/{e}_seed1.npz", e=["tf_sim", "tf_egfp", "tf_d2egfp"]),
+        fits=expand("results_tfdiag/fits/{e}/iter_exact_seed{k}.npz", e=["tf_sim", "tf_egfp", "tf_d2egfp"], k=[1, 2, 3]),
+    output:
+        "results_tfdiag/figures/tf_fit_vs_data.png",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/tf_fit_vs_data.py --res results_tfdiag --out {output}"
+
+
+# calibration of the instability flag: plain CMC in v3 and in the rerun with per-sweep diagnostics
+rule stability:
+    input:
+        code=["workflow/scripts/stability.py"],
+    output:
+        "results_stability/report/stability.md",
+    conda:
+        ENV
+    shell:
+        "python workflow/scripts/stability.py --fits results_v3/fits results_stability/fits --out {output}"
