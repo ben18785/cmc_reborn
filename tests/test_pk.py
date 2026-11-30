@@ -129,10 +129,11 @@ def test_iterate_designs_runs_exact_and_mlp():
     d = small_designs(rng, n=20)
     m = PKModel()
     d = d.with_y(m.simulate_designs(m.sample_population(d.n, rng), d, np.arange(d.n), rng))
-    for ratio in ("exact", "mlp"):
+    mr = PKModel(features="resid")
+    for ratio, bal, mod in (("exact", False, m), ("mlp", False, m), ("mlp", True, mr)):
         s = Settings(ratio=ratio, n_particles=400, n_fit=400, n_reps=2, n_sweeps=2, rejuv="always", seed=1,
-                     hidden=(8,), alpha=1e-2)
-        res = iterate_designs(m, d, s)
+                     hidden=(8,), alpha=1e-2, balance=bal, step_decay=0.7, step_burn=1, avg_last=1)
+        res = iterate_designs(mod, d, s)
         assert res["theta"].shape == (400, 4) and len(res["history"]) == 2
         assert np.isfinite(res["logw"]).all()
 
@@ -164,3 +165,29 @@ def test_npmle_adapter_runs():
     d = d.with_y(m.simulate_designs(m.sample_population(d.n, rng), d, np.arange(d.n), rng))
     th, w, logL, hist, _ = npmle(PKObservations(m, d), rng, n_grid=300, n_new=200, n_rounds=2, log=lambda s: None)
     assert logL.shape[0] == d.n and np.isclose(w.sum(), 1) and hist[-1]["loglik"] >= hist[0]["loglik"] - 1e-6
+
+
+def test_resid_features_are_design_shifts():
+    rng = np.random.default_rng(8)
+    d = small_designs(rng, n=10)
+    raw, res = PKModel(), PKModel(features="resid")
+    y = raw.simulate_designs(raw.sample_population(10, rng), d, np.arange(10), rng)
+    Xr, Xs = raw.design_features(d, np.arange(10), y), res.design_features(d, np.arange(10), y)
+    assert Xr.shape == Xs.shape
+    np.testing.assert_array_equal(Xr[:, :2 + 2 * d.K], Xs[:, :2 + 2 * d.K])
+    # the shift depends on the design only: same for any observations
+    y2 = y + 1.0
+    D1 = Xs[:, 2 + 2 * d.K:] - Xr[:, 2 + 2 * d.K:]
+    D2 = res.design_features(d, np.arange(10), y2)[:, 2 + 2 * d.K:] - raw.design_features(d, np.arange(10), y2)[:, 2 + 2 * d.K:]
+    np.testing.assert_allclose(D1, D2)
+
+
+def test_balanced_classifier_ratio():
+    """balanced weights: log ratio of two Gaussians recovered without the class-size offset"""
+    from cmc.ratio import ClassifierRatio
+    rng = np.random.default_rng(9)
+    x1 = rng.normal(0.5, 1, (300, 1))
+    x0 = rng.normal(0.0, 1, (6000, 1))
+    c = ClassifierRatio(kind="logistic2", balance=True).fit(x1, x0)
+    q = np.array([[-1.0], [0.0], [1.0]])
+    np.testing.assert_allclose(c.log_ratio(q), 0.5 * q[:, 0] - 0.125, atol=0.15)

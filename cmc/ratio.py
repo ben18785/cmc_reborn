@@ -60,7 +60,7 @@ class ClassifierRatio:
     """kind: 'logistic2' (logistic regression on quadratic features; exact for
     Gaussian blocks) or 'mlp' (two hidden layers, early stopping)."""
 
-    def __init__(self, kind="mlp", discrete=False, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0):
+    def __init__(self, kind="mlp", discrete=False, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0, balance=False):
         self.kind, self.discrete, self.seed = kind, discrete, seed
         self.hidden, self.alpha = hidden, alpha
         # coarsen > 0: matching up to a tolerance. Every sample the classifier sees (data, simulations,
@@ -68,6 +68,10 @@ class ClassifierRatio:
         # (in feature space, i.e. after log1p for counts). The same Gaussian blur on both
         # distributions is injective, so a population that reproduces the data is still a fixed point.
         self.coarsen = coarsen
+        # balance: weight the data rows by n_sim / n_data so both classes carry equal total weight (for a
+        # small data set against many simulations); the classifier's odds are then the density ratio
+        # itself (offset 0). Weighted log-loss with class weights w: odds = w1 n1 p1 / (w0 n0 p0).
+        self.balance = balance
         self._rng = np.random.default_rng(seed + 1)
 
     def _blur(self, x):
@@ -120,13 +124,17 @@ class ClassifierRatio:
         y = np.r_[np.ones(len(x1)), np.zeros(len(x0))]
         clf = self._make()
         kw = {}
+        if self.balance:
+            w = np.ones(len(x1)) if weight is None else np.asarray(weight, float) * len(weight) / np.sum(weight)
+            kw[clf.steps[-1][0] + "__sample_weight"] = np.r_[w * len(x0) / len(x1), np.ones(len(x0))]
+            weight = None
         if weight is not None:
             if self.kind not in ("logistic2", "logistic_bins", "mlp"):
                 raise ValueError("data weights are supported for the logistic and mlp classifiers only")
             w = np.asarray(weight, float)
             kw[clf.steps[-1][0] + "__sample_weight"] = np.r_[w * len(w) / w.sum(), np.ones(len(x0))]
         self.clf = clf.fit(X, y, **kw)
-        self.offset = np.log(len(x0) / len(x1))
+        self.offset = 0.0 if self.balance else np.log(len(x0) / len(x1))
         return self
 
     def log_ratio(self, q):
@@ -166,9 +174,10 @@ class VineJointRatio:
         return lt - lp
 
 
-def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0):
+def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0, balance=False):
     if kind == "kde":
         return KdeRatio(discrete=discrete, rng=rng)
     if kind in ("logistic2", "logistic_bins", "mlp"):
-        return ClassifierRatio(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha, coarsen=coarsen)
+        return ClassifierRatio(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha, coarsen=coarsen,
+                               balance=balance)
     raise ValueError(kind)

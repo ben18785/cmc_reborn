@@ -63,6 +63,7 @@ class Settings:
                           # (matching up to a tolerance; the target becomes the NPMLE of the coarsened model)
     coarsen_rel: float = 0.0  # > 0: the same, inside the classifier, with sd coarsen_rel x the data's sd of
                               # each feature (dimensionless; see ratio.ClassifierRatio)
+    balance: bool = False  # iterate_designs only: equal total class weight for data and simulations
 
     def to_dict(self):
         return asdict(self)
@@ -281,7 +282,7 @@ def iterate_designs(model, designs, s: Settings, callback=None, init_theta=None)
             score_c, clip_frac = logpw, 0.0
         else:
             est = make_ratio(s.ratio, False, rng, seed=int(rng.integers(1 << 31)), hidden=tuple(s.hidden),
-                             alpha=s.alpha, coarsen=s.coarsen_rel)
+                             alpha=s.alpha, coarsen=s.coarsen_rel, balance=s.balance)
             idx = systematic_resample(logw, s.n_fit, rng)
             d_tr = rng.integers(n, size=s.n_fit)
             y_tr = model.simulate_designs(theta[idx], designs, d_tr, rng)

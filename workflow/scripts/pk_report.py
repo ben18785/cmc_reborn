@@ -25,9 +25,13 @@ os.makedirs(a.out, exist_ok=True)
 cfg = yaml.safe_load(open(a.config))
 LAB = {"cmc_allo": "CMC, beta fixed", "cmc_prof": "CMC, beta profiled", "cmc_exact_allo": "CMC exact-EM oracle",
        "npmle_allo": "NPMLE, beta fixed", "npmle_prof": "NPMLE, beta profiled", "nlme_saem": "nlmixr2 SAEM"}
-ORDER = list(LAB)
+ORDER = list(cfg["methods"])
+for m in ORDER:
+    LAB.setdefault(m, m)
 COL = {"cmc_allo": "#1f77b4", "cmc_prof": "#08306b", "cmc_exact_allo": "#9ecae1", "npmle_allo": "#d95f02",
        "npmle_prof": "#a63603", "nlme_saem": "#4d9221"}
+for m in ORDER:
+    COL.setdefault(m, "#999999")
 
 
 def load(ex):

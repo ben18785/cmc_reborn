@@ -147,7 +147,7 @@ class PKModel(Model):
     def __init__(self, beta=(0.75, 1.0), err=(0.3, 0.1), prior_mean=(0.0, -2.0, 2.1, -0.3),
                  prior_sd=(1.5, 1.0, 1.0, 1.5), pop="gauss", pop_mean=(0.0, -2.0, 2.08, -0.29),
                  pop_sd=(0.5, 0.25, 0.15, 0.3), cl_shift=0.45, cl_mode_sd=0.12, cl_frac=0.5,
-                 dose_normalise=True):
+                 dose_normalise=True, features="raw"):
         super().__init__(name="pk1cpt", param_names=list(PK_PARAMS), lower=None, upper=None,
                          prior_mean=np.asarray(prior_mean, float), prior_sd=np.asarray(prior_sd, float),
                          blocks=[np.arange(1)], block_labels=["individuals"],
@@ -157,6 +157,7 @@ class PKModel(Model):
         self.pop, self.pop_mean, self.pop_sd = pop, np.asarray(pop_mean, float), np.asarray(pop_sd, float)
         self.cl_shift, self.cl_mode_sd, self.cl_frac = cl_shift, cl_mode_sd, cl_frac
         self.dose_normalise = dose_normalise
+        self.features = features  # "raw" or "resid" (see design_features)
 
     def with_beta(self, beta, err=None):
         m = PKModel.__new__(PKModel)
@@ -196,9 +197,18 @@ class PKModel(Model):
         idx = np.asarray(idx)
         M = designs.mask[idx]
         dose = designs.dose[idx]
-        yy = y * (100.0 / dose[:, None]) if self.dose_normalise else y
+        sc = (100.0 / dose[:, None]) if self.dose_normalise else 1.0
+        z = np.arcsinh(y * sc)
+        if self.features == "resid":
+            # minus the same transform of a reference curve (the prior-mean individual with this design's dose
+            # and weight): a fixed function of the design, so still a bijection given the design; it removes
+            # most of the design-to-design variation, so the classifier can share information across designs
+            ref = self.individual(np.tile(self.prior_mean, (len(idx), 1)), designs.wt[idx])
+            z = z - np.arcsinh(conc_1cpt(ref, dose, designs.times[idx]) * sc)
+        elif self.features != "raw":
+            raise ValueError(self.features)
         feats = [np.log(dose)[:, None], np.log(designs.wt[idx] / REF_WT)[:, None], M.astype(float),
-                 np.where(M, np.log1p(designs.times[idx]), 0.0), np.where(M, np.arcsinh(yy), 0.0)]
+                 np.where(M, np.log1p(designs.times[idx]), 0.0), np.where(M, z, 0.0)]
         return np.hstack(feats)
 
     # ---- exact likelihood

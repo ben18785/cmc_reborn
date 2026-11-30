@@ -37,13 +37,13 @@ examples:
     design: warfarin
     n: 32
     model: *g
-    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem]
+    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem, v_sa, v_sa_bal, v_sa_bal_res, v_sa_res, v_sa_bal_res_c10, v_sa_bal_res_small]
   pk_sparse_n100:
     experiment: pk
     design: warfarin
     n: 100
     model: *g
-    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem]
+    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem, v_sa, v_sa_bal, v_sa_bal_res, v_sa_res, v_sa_bal_res_c10, v_sa_bal_res_small]
   pk_sparse_n300:
     experiment: pk
     design: warfarin
@@ -68,7 +68,7 @@ examples:
     experiment: pk
     data: warfarin
     model: {err: [0.3, 0.1]}
-    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem]
+    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem, v_sa, v_sa_bal, v_sa_bal_res, v_sa_res, v_sa_bal_res_c10, v_sa_bal_res_small]
 methods:
   cmc_allo: {kind: pk_cmc, ratio: mlp, beta: fixed, beta_fixed: [0.75, 1.0], err_from: npmle_prof}
   cmc_prof:
@@ -83,6 +83,18 @@ methods:
   npmle_prof: {kind: pk_npmle, beta: profile, grid_cl: *gcl, grid_v: *gv, estimate_err: true, n_grid: 4000, n_new: 3000,
                n_rounds: 8, maxfev: 80}
   nlme_saem: {kind: pk_nlmixr2, est: saem}
+  # tuning round (beta fixed): the first CMC runs drifted (noisy ratios from 32 data rows against 8000
+  # simulations). Variants: stochastic approximation (SA: step (burn / sweep)^0.7 after burn-in, last
+  # sweeps pooled), class balance, residual features (observations minus a reference curve), coarsening
+  v_sa: {kind: pk_cmc, ratio: mlp, beta: fixed, err_from: npmle_prof, settings: &sa {n_sweeps: 200, step_decay: 0.7, step_burn: 50, avg_last: 100}}
+  v_sa_bal: {kind: pk_cmc, ratio: mlp, beta: fixed, err_from: npmle_prof, settings: {<<: *sa, balance: true}}
+  v_sa_bal_res: {kind: pk_cmc, ratio: mlp, beta: fixed, err_from: npmle_prof, model: {features: resid},
+                 settings: {<<: *sa, balance: true}}
+  v_sa_res: {kind: pk_cmc, ratio: mlp, beta: fixed, err_from: npmle_prof, model: {features: resid}, settings: *sa}
+  v_sa_bal_res_c10: {kind: pk_cmc, ratio: mlp, beta: fixed, err_from: npmle_prof, model: {features: resid},
+                     settings: {<<: *sa, balance: true, coarsen_rel: 0.1}}
+  v_sa_bal_res_small: {kind: pk_cmc, ratio: mlp, beta: fixed, err_from: npmle_prof, model: {features: resid},
+                       settings: {<<: *sa, balance: true, hidden: [16], alpha: 0.1}}
 bayes: {}
 settings: {n_particles: 20000, n_reps: 4, n_fit: 8000, n_sweeps: 60, n_sweeps_warm: 20, n_sweeps_final: 40,
   avg_last: 10, avg_last_warm: 10, shrink: 0.95, clip: 8.0, rejuv: always, hidden: [64, 64], alpha: 0.01,

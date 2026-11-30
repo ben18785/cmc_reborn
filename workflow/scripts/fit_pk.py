@@ -45,7 +45,8 @@ ex, meth = cfg["examples"][a.example], cfg["methods"][a.method]
 st = {**cfg["settings"], **ex.get("settings", {}), **meth.get("settings", {})}
 z = np.load(a.data)
 des = Designs.from_npz(z)
-model = PKModel(**ex.get("model", {}))
+# a method may change model options that only affect inference (e.g. the classifier features)
+model = PKModel(**{**ex.get("model", {}), **meth.get("model", {})})
 if a.err_from:
     err = np.load(a.err_from)["err_hat"]
 elif np.all(np.isfinite(z["err_true"])):
@@ -89,10 +90,12 @@ if meth["kind"] == "pk_cmc":
                   n_fit=int(st["n_fit"]), shrink=float(st["shrink"]), clip=float(st["clip"]),
                   rejuv=st.get("rejuv", "always"), hidden=tuple(st.get("hidden", (64, 64))),
                   alpha=float(st.get("alpha", 1e-3)), coarsen_rel=float(st.get("coarsen_rel", 0.0)),
-                  ess_frac=float(st.get("ess_frac", 0.5)))
+                  ess_frac=float(st.get("ess_frac", 0.5)), balance=bool(st.get("balance", False)),
+                  step_decay=float(st.get("step_decay", 0.0)))
 
-    def run(beta, n_sweeps, init=None, avg_last=0):
-        s = Settings(n_sweeps=int(n_sweeps), seed=a.seed, avg_last=int(avg_last), **common)
+    def run(beta, n_sweeps, init=None, avg_last=0, step_burn=None):
+        s = Settings(n_sweeps=int(n_sweeps), seed=a.seed, avg_last=int(avg_last),
+                     step_burn=int(st.get("step_burn", 30) if step_burn is None else step_burn), **common)
         return iterate_designs(model.with_beta(beta, err), des, s, init_theta=init), s
 
     def pop(res, n=n_pop):
@@ -108,7 +111,8 @@ if meth["kind"] == "pk_cmc":
         init = pop(res, 5000)
         f = []
         for b in grid:
-            r_b, _ = run(b, st["n_sweeps_warm"], init=init, avg_last=st.get("avg_last_warm", 0))
+            r_b, _ = run(b, st["n_sweeps_warm"], init=init, avg_last=st.get("avg_last_warm", 0),
+                         step_burn=st.get("step_burn_warm"))
             n_solves += r_b["history"][-1]["n_solves"]
             f.append(es(b, err, pop(r_b)))
             log(f"beta {b}: energy score {f[-1]:.5f}, ESS after reweighting {r_b['history'][-1]['ess_pre_min']:.0f}")
@@ -116,7 +120,8 @@ if meth["kind"] == "pk_cmc":
         beta_hat, convex = quad_min(grid, f, grid.min(0), grid.max(0))
         log(f"beta-hat {beta_hat} ({'quadratic surface' if convex else 'grid minimum'}); grid minimum "
             f"{grid[int(np.argmin(f))]}")
-        res, _ = run(beta_hat, st["n_sweeps_final"], init=init, avg_last=st.get("avg_last", 0))
+        res, _ = run(beta_hat, st["n_sweeps_final"], init=init, avg_last=st.get("avg_last_final", st.get("avg_last", 0)),
+                     step_burn=st.get("step_burn_warm"))
         n_solves += res["history"][-1]["n_solves"]
         history += [dict(beta=list(map(float, beta_hat)), **r) for r in res["history"]]
         extra.update(grid_beta=grid, grid_obj=f, grid_obj_name="energy score", quad_ok=convex)
