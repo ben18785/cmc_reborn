@@ -26,6 +26,8 @@ SEEDS = C["seeds"]
 # an example may restrict its methods with `methods: [...]`
 FITS = [RES + f"/fits/{e}/{m}_seed{s}.json" for e in EXAMPLES
         for m in C["examples"][e].get("methods", METHODS) for s in SEEDS]
+# population-PK examples (pk_*) have their own rules (workflow/pk.smk)
+NOT_PK = "(?!pk_)[^/]+"
 CODE = ["cmc/models.py", "cmc/infer.py", "cmc/ratio.py", "cmc/metrics.py", "cmc/bayes.py", "cmc/ssa.py"]
 
 
@@ -41,6 +43,8 @@ rule data:
         resid=lambda w: C["examples"][w.example].get("residuals", {}).get("file", []),
     output:
         RES + "/data/{example}_seed{seed}.npz",
+    wildcard_constraints:
+        example=NOT_PK,
     params:
         cfg=CFG,
     conda:
@@ -284,6 +288,8 @@ rule fit:
     output:
         json=RES + "/fits/{example}/{method}_seed{seed}.json",
         npz=RES + "/fits/{example}/{method}_seed{seed}.npz",
+    wildcard_constraints:
+        example=NOT_PK,
     params:
         cfg=CFG,
         ext=lambda w, input: f"--external {input.external}" if input.external else "",
@@ -376,3 +382,6 @@ rule ppc_plots:
     shell:
         "PYTHONPATH=.:workflow/scripts python workflow/scripts/plot_ppc.py --ppc {RES}/ppc --config {params.cfg} "
         "--out {output}"
+
+
+include: "pk.smk"

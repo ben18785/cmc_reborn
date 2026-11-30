@@ -1,0 +1,7 @@
+# Plain R for converting the warfarin .rda (rule warfarin_csv; base R only) and fetching it.
+name: rbase
+channels:
+  - conda-forge
+dependencies:
+  - r-base=4.4
+  - curl=8.14.1

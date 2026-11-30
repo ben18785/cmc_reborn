@@ -237,3 +237,80 @@ def one_step_joint(model, data, fit_blocks, s: Settings):
     history = [dict(sweep=1, mean=m.tolist(), sd=np.sqrt(np.diag(C)).tolist(),
                     ess=float(ess(logw)), n_rejuv=0, seconds=time.time() - t0)]
     return dict(theta=theta, logw=logw, history=history)
+
+
+def iterate_designs(model, designs, s: Settings, callback=None, init_theta=None):
+    """Design-conditioned iterated CMC (individuals with their own designs: dose, covariates,
+    sampling times; e.g. population PK, cmc.pk). A separate path from iterate_blocks, which assumes
+    every individual of a block is measured at the same outputs.
+
+    Pairing. Every simulation borrows the design of a uniformly drawn real individual j, and the
+    classifier sees (design, observations) jointly (model.design_features). Data and simulations then
+    have the same design marginal (the empirical one), so the joint ratio is
+        p_data(d, y) / p_sim(d, y) = p_data(y | d) / p_sim(y | d)
+    at every observed design: the per-design EM ratio. This needs designs that do not depend on theta
+    (fixed or covariate-driven dosing and sampling; not response-adaptive dosing, e.g. therapeutic
+    drug monitoring). The EM multiplier of particle k averages the estimated ratio over n_reps
+    simulations of k at independently drawn designs,
+        (1/M) sum_m r(d_{j_m}, y_m),  y_m ~ p(y | eta_k, d_{j_m}),  j_m ~ U{1..n},
+    an unbiased estimate of (1/n) sum_j E[r(d_j, y) | eta_k, d_j], whose exact counterpart is the EM
+    multiplier (1/n) sum_i p(y_i | eta_k, d_i) / p_w(y_i | d_i). Each design typically occurs once in
+    the data, so learning p_data(y | d) relies on the classifier's smoothness across designs.
+
+    ratio "exact": the exact EM multiplier from model.loglik_matrix (oracle; same particle machinery).
+    Diagnostics per sweep as in iterate_blocks (ESS straight after the reweighting, clipped fraction,
+    quantiles of the classifier's log ratio at the observed individuals)."""
+    rng = np.random.default_rng(s.seed)
+    N, n = s.n_particles, designs.n
+    if init_theta is None:
+        theta = model.sample_prior(N, rng)
+    else:
+        theta = np.asarray(init_theta, float)[rng.integers(len(init_theta), size=N)]
+    logw = np.full(N, -np.log(N))
+    x_data = model.design_features(designs, np.arange(n), designs.y)
+    history, n_rejuv, n_solves, pool = [], 0, 0, []
+    t0 = time.time()
+    for sweep in range(s.n_sweeps):
+        step = s.step if sweep < s.step_frac * s.n_sweeps else 1.0
+        if s.step_decay > 0 and sweep >= s.step_burn:
+            step = s.step * (s.step_burn / (sweep + 1)) ** s.step_decay
+        if s.ratio == "exact":
+            ll = model.loglik_matrix(theta, designs)  # (n, N)
+            logpw = logsumexp(ll + logw[None, :], axis=1)
+            mult = logsumexp(ll - logpw[:, None], axis=0) - np.log(n)
+            score_c, clip_frac = logpw, 0.0
+        else:
+            est = make_ratio(s.ratio, False, rng, seed=int(rng.integers(1 << 31)), hidden=tuple(s.hidden),
+                             alpha=s.alpha, coarsen=s.coarsen_rel)
+            idx = systematic_resample(logw, s.n_fit, rng)
+            d_tr = rng.integers(n, size=s.n_fit)
+            y_tr = model.simulate_designs(theta[idx], designs, d_tr, rng)
+            est.fit(x_data, model.design_features(designs, d_tr, y_tr))
+            M = s.n_reps
+            d_ev = rng.integers(n, size=N * M)
+            y_ev = model.simulate_designs(np.repeat(theta, M, axis=0), designs, d_ev, rng)
+            lr_raw = est.log_ratio(model.design_features(designs, d_ev, y_ev))
+            clip_frac = float(np.mean(np.abs(lr_raw) >= s.clip))
+            mult = logsumexp(np.clip(lr_raw, -s.clip, s.clip).reshape(N, M), axis=1) - np.log(M)
+            score_c = np.asarray(est.log_ratio(x_data), float)
+            n_solves += s.n_fit + N * M
+        logw = normalise(logw + step * mult)
+        ess_pre = float(ess(logw))
+        if s.rejuv == "always" or ess_pre < s.ess_frac * N:
+            a_k = np.sqrt(1 - (1 - s.shrink ** 2) * min(step, 1.0)) if s.jitter_step else s.shrink
+            theta = rejuvenate(model, theta, logw, a_k, rng)
+            logw = np.full(N, -np.log(N))
+            n_rejuv += 1
+        if s.avg_last and sweep >= s.n_sweeps - s.avg_last:
+            pool.append(theta[systematic_resample(logw, max(1, N // s.avg_last), rng)])
+        m, C = weighted_moments(theta, logw)
+        rec = dict(sweep=sweep + 1, mean=m.tolist(), sd=np.sqrt(np.diag(C)).tolist(), ess=float(ess(logw)),
+                   n_rejuv=n_rejuv, n_solves=n_solves, seconds=time.time() - t0, ess_pre_min=ess_pre,
+                   frac_clip=clip_frac, cell_score_q=np.quantile(score_c, [0.01, 0.5, 0.99]).tolist())
+        if callback is not None:
+            rec.update(callback(theta, logw, rng))
+        history.append(rec)
+    if pool:
+        theta = np.concatenate(pool)
+        logw = np.full(len(theta), -np.log(len(theta)))
+    return dict(theta=theta, logw=logw, history=history)

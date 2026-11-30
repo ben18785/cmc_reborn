@@ -1,0 +1,89 @@
+# Population pharmacokinetics with sparse, irregular per-individual designs and covariates (branch
+# feat-pk; notes/pk.md). One-compartment oral model with lag (cmc.pk.PKModel): eta = log(ka, CL, V, tlag)
+# at 70 kg, nonparametric population; allometric weight effects beta = (beta_CL, beta_V); combined
+# additive + proportional error (a, b).
+# Synthetic: truth beta = (0.75, 1), err = (0.3 mg/L, 0.1); n = 32 (as warfarin), 100, 300;
+#   design shared (rich common schedule) or warfarin (each individual the sampling times of a random
+#   warfarin subject: sparse, irregular); Gaussian eta, or bimodal log CL (poor / extensive metabolisers).
+# Real: the 32 warfarin subjects (data/warfarin).
+# Methods: design-paired CMC (iter-MLP-like; cmc.infer.iterate_designs) with beta fixed at 0.75 / 1 or
+# profiled (energy score over a beta grid); its exact-EM oracle (same particle machinery, exact
+# multiplier); the exact NPMLE (adaptive grid) with beta fixed or profiled (log-likelihood); nlmixr2 SAEM
+# (Gaussian NLME, beta estimated). NPAG (Pmetrics/PMcore) is not run: it targets the same NPMLE.
+results: results_pk
+seeds: [1, 2]
+examples:
+  pk_shared_n32:
+    experiment: pk
+    design: shared
+    n: 32
+    model: &g {pop: gauss, beta: [0.75, 1.0], err: [0.3, 0.1]}
+    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem]
+  pk_shared_n100:
+    experiment: pk
+    design: shared
+    n: 100
+    model: *g
+    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem]
+  pk_shared_n300:
+    experiment: pk
+    design: shared
+    n: 300
+    model: *g
+    settings: &big {n_fit: 16000}
+    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem]
+  pk_sparse_n32:
+    experiment: pk
+    design: warfarin
+    n: 32
+    model: *g
+    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem]
+  pk_sparse_n100:
+    experiment: pk
+    design: warfarin
+    n: 100
+    model: *g
+    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem]
+  pk_sparse_n300:
+    experiment: pk
+    design: warfarin
+    n: 300
+    model: *g
+    settings: *big
+    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem]
+  pk_bimodal_n100:
+    experiment: pk
+    design: warfarin
+    n: 100
+    model: &b {pop: bimodal, beta: [0.75, 1.0], err: [0.3, 0.1], cl_shift: 0.45, cl_mode_sd: 0.12}
+    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem]
+  pk_bimodal_n300:
+    experiment: pk
+    design: warfarin
+    n: 300
+    model: *b
+    settings: *big
+    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem]
+  pk_warfarin:
+    experiment: pk
+    data: warfarin
+    model: {err: [0.3, 0.1]}
+    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem]
+methods:
+  cmc_allo: {kind: pk_cmc, ratio: mlp, beta: fixed, beta_fixed: [0.75, 1.0], err_from: npmle_prof}
+  cmc_prof:
+    kind: pk_cmc
+    ratio: mlp
+    beta: profile
+    grid_cl: &gcl [0.0, 0.4, 0.8, 1.2, 1.6]
+    grid_v: &gv [0.2, 0.6, 1.0, 1.4, 1.8]
+    err_from: npmle_prof
+  cmc_exact_allo: {kind: pk_cmc, ratio: exact, beta: fixed, beta_fixed: [0.75, 1.0], err_from: npmle_prof}
+  npmle_allo: {kind: pk_npmle, beta: fixed, beta_fixed: [0.75, 1.0], estimate_err: true, n_grid: 4000, n_new: 3000, n_rounds: 8}
+  npmle_prof: {kind: pk_npmle, beta: profile, grid_cl: *gcl, grid_v: *gv, estimate_err: true, n_grid: 4000, n_new: 3000,
+               n_rounds: 8, maxfev: 80}
+  nlme_saem: {kind: pk_nlmixr2, est: saem}
+bayes: {}
+settings: {n_particles: 20000, n_reps: 4, n_fit: 8000, n_sweeps: 60, n_sweeps_warm: 20, n_sweeps_final: 40,
+  avg_last: 10, avg_last_warm: 10, shrink: 0.95, clip: 8.0, rejuv: always, hidden: [64, 64], alpha: 0.01,
+  es_reps: 100, n_truth: 20000, n_pop: 1000, threads: 2}
