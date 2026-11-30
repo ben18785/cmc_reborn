@@ -355,7 +355,7 @@ misspecification (growth_d02) both CMC variants end far from the NPMLE (data ED 
 put half the data's spread of log P into the population (sd 0.10 against 0.18): with 20% of log ratios
 clipped the multiplier is capped and EM cannot reach the NPMLE. (5) Aside: in the well-specified
 control bd_b1 CMC (both variants) under-fits the cell-to-cell spread (Fano factor of X1 about 12-13
-against 18 in the data and the NPMLE); worth checking in v3 bd_ssa_tracked. The "mild" strengths were
+against 18 in the data and the NPMLE). The same holds in v3 bd_ssa_tracked: iter_mlp data ED 0.025-0.049 against npmle 0.004-0.008 and bayes_gauss 0.003-0.007, so this is a pre-existing shortfall of CMC on tracked counts, not caused by misspecification. The "mild" strengths were
 not mild (NPMLE data ED 0.28 = 50x the floor on growth_d005); a smaller delta (e.g. 0.001) would show
 where the problems start.
 
