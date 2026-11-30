@@ -60,7 +60,14 @@ methods:
 classcheck:
   examples: [bd_ssa_tracked, growth_tracked, tf_sim]
   shrinks: [0.0, 0.2, 0.3]
-  features: [raw, incr, raw+summ]
+  variants:   # feature map, mlp early stopping (acc: sklearn's, v3; loss: validation log-loss), classifier
+    - {features: raw}
+    - {features: incr}
+    - {features: raw+summ}
+    - {features: raw, stop: loss}
+    - {features: incr, stop: loss}
+    - {features: raw+summ, stop: loss}
+    - {features: raw, kind: logistic2}
   reps: 3
   n_eval: 5000
 bayes: {}

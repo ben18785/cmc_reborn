@@ -56,20 +56,24 @@ cc = sorted(glob.glob(os.path.join(a.res, "classcheck", "*.json")))
 if cc:
     out += ["## Classifier-only check (no CMC)", "",
             "Data: true population; pushforward: the same with its log-parameter spread shrunk by s. "
-            "Held-out AUC and Jeffreys divergence estimate E_data[log r] - E_push[log r] (mean over reps, "
+            "mlp early stopping on validation accuracy (v3) or log-loss (stop loss). Held-out AUC and Jeffreys divergence estimate E_data[log r] - E_push[log r] (mean over reps, "
             "range in brackets). s = 0 is the null control.", "",
-            "| example | block | s | features | AUC | Jeffreys | log-loss |", "|" + "---|" * 7]
+            "| example | block | s | classifier | AUC | Jeffreys | log-loss | epochs |", "|" + "---|" * 8]
     for f in cc:
         z = json.load(open(f))
         g = defaultdict(list)
         for r in z["rows"]:
-            g[(r["block"], r["shrink"], r["features"])].append(r)
+            lab = r["features"] if r.get("kind", "mlp") != "mlp" or r.get("stop", "acc") == "acc" else r["features"] + ", stop loss"
+            if r.get("kind", "mlp") != "mlp":
+                lab = r["kind"] + " " + lab
+            g[(r["block"], r["shrink"], lab)].append(r)
         for (b, s, ft), rs in g.items():
             auc = [r["auc"] for r in rs]
             jf = [r["jeffreys"] for r in rs]
             ll = [r["logloss"] for r in rs]
             out.append(f"| {z['example']} | {b} | {s:g} | {ft} | {np.mean(auc):.3f} ({min(auc):.3f}-{max(auc):.3f}) | "
-                       f"{np.mean(jf):.3f} ({min(jf):.3f}-{max(jf):.3f}) | {np.mean(ll):.4f} |")
+                       f"{np.mean(jf):.3f} ({min(jf):.3f}-{max(jf):.3f}) | {np.mean(ll):.4f} | "
+                       f"{','.join(str(r['n_iter']) for r in rs)} |")
     out.append("")
 
 

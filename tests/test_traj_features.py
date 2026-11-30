@@ -84,3 +84,17 @@ def test_raw_iteration_matches_default():
     runs = [iterate_blocks(model, data, [0], Settings(ratio="mlp", n_particles=500, n_fit=500, n_reps=1,
                                                       n_sweeps=1, seed=7, features=f)) for f in ("raw", "")]
     assert np.array_equal(runs[0]["theta"], runs[1]["theta"]) and np.array_equal(runs[0]["logw"], runs[1]["logw"])
+
+
+def test_mlp_stop_on_loss_learns_a_spread_difference():
+    """Early stopping on validation log-loss trains past the first epochs and recovers the log ratio
+    of two zero-mean Gaussians differing only in spread (1:8 classes, as in CMC)."""
+    rng = np.random.default_rng(8)
+    data = rng.normal(0, 1.0, (2000, 2))
+    sim = rng.normal(0, 0.7, (16000, 2))
+    grid = np.array([[0.0, 0.0], [1.0, 0.0], [1.5, 1.5]])
+    r2 = (grid ** 2).sum(1)
+    truth = -0.5 * r2 + 0.5 * r2 / 0.49 + 2 * np.log(0.7)
+    est = ClassifierRatio("mlp", seed=1, stop="loss").fit(data, sim)
+    assert est.clf.steps[-1][1].n_iter_ > 12
+    assert np.max(np.abs(est.log_ratio(grid) - truth)) < 0.5

@@ -104,8 +104,16 @@ class ClassifierRatio:
     Gaussian blocks) or 'mlp' (two hidden layers, early stopping)."""
 
     def __init__(self, kind="mlp", discrete=False, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0,
-                 features="raw", layout=None):
+                 features="raw", layout=None, stop="acc"):
         self.kind, self.discrete, self.seed = kind, discrete, seed
+        # mlp early stopping. "acc": sklearn's, on validation accuracy (old behaviour). With the classes
+        # 1:8 to 1:16 (data : simulations) and a subtle difference, accuracy never beats predicting
+        # "simulation", so training stops after the minimum 11-12 epochs whatever the difference.
+        # "loss": the same split (20% validation, patience 10), stopping on the validation log-loss, a
+        # proper scoring rule that improves as soon as the probabilities do; the best epoch is kept.
+        if stop not in ("acc", "loss"):
+            raise ValueError(stop)
+        self.stop = stop
         # trajectory feature map (traj_features), applied after log1p and before any coarsening,
         # identically to data, simulations and evaluation points
         if features not in ("", "raw") and kind == "logistic_bins":
@@ -170,6 +178,12 @@ class ClassifierRatio:
         x1, x0 = self._blur(x1), self._blur(x0)
         X = np.vstack([x1, x0])
         y = np.r_[np.ones(len(x1)), np.zeros(len(x0))]
+        if self.kind == "mlp" and self.stop == "loss":
+            if weight is not None:
+                raise NotImplementedError("data weights with stop='loss'")
+            self.clf = self._fit_mlp_loss(X, y)
+            self.offset = np.log(len(x0) / len(x1))
+            return self
         clf = self._make()
         kw = {}
         if weight is not None:
@@ -180,6 +194,37 @@ class ClassifierRatio:
         self.clf = clf.fit(X, y, **kw)
         self.offset = np.log(len(x0) / len(x1))
         return self
+
+    def _fit_mlp_loss(self, X, y, val_frac=0.2, patience=10, max_iter=300):
+        """MLP with early stopping on the validation log-loss (stop='loss'); returns a fitted pipeline."""
+        import copy
+
+        from sklearn.neural_network import MLPClassifier
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+
+        r = np.random.default_rng(self.seed)
+        val = np.zeros(len(y), bool)
+        for c in (0, 1):  # stratified split
+            i = np.flatnonzero(y == c)
+            val[r.choice(i, size=max(1, int(round(val_frac * len(i)))), replace=False)] = True
+        sc = StandardScaler().fit(X)
+        Xs = sc.transform(X)
+        mlp = MLPClassifier(hidden_layer_sizes=self.hidden, alpha=self.alpha, random_state=self.seed)
+        best, best_m, bad = np.inf, None, 0
+        for _ in range(max_iter):
+            mlp.partial_fit(Xs[~val], y[~val], classes=np.array([0.0, 1.0]))
+            p = np.clip(mlp.predict_proba(Xs[val])[:, 1], 1e-12, 1 - 1e-12)
+            loss = -np.mean(y[val] * np.log(p) + (1 - y[val]) * np.log1p(-p))
+            if loss < best - 1e-4:
+                best, best_m, bad = loss, copy.deepcopy(mlp), 0
+            else:
+                bad += 1
+                if bad >= patience:
+                    break
+        best_m.n_iter_ = mlp.n_iter_
+        best_m.best_val_loss_ = best
+        return make_pipeline(sc, best_m)
 
     def log_ratio(self, q):
         x = self._blur(self._map(q))
@@ -218,12 +263,13 @@ class VineJointRatio:
         return lt - lp
 
 
-def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0, features="raw", layout=None):
+def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0, features="raw", layout=None,
+               stop="acc"):
     if kind == "kde":
         if features not in ("", "raw"):
             raise ValueError("trajectory features are for the classifiers only")
         return KdeRatio(discrete=discrete, rng=rng)
     if kind in ("logistic2", "logistic_bins", "mlp"):
         return ClassifierRatio(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha, coarsen=coarsen,
-                               features=features, layout=layout)
+                               features=features, layout=layout, stop=stop)
     raise ValueError(kind)
