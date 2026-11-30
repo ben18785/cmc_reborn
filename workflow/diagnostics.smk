@@ -18,6 +18,7 @@ rule all_diagnostics:
         "results_tfdiag/figures/tf_fit_vs_data.png",
         "results_stability/report/stability.md",
         "results_misspec/report/report.md",
+        "results_scale/report/report.md",
 
 
 # per round: data ED per sweep and its swing, theta ED, ESS after reweighting, clipped fraction
@@ -91,3 +92,22 @@ rule misspec_report:
     shell:
         "PYTHONPATH=. python workflow/scripts/misspec_report.py --res results_misspec --config {input.cfg} "
         "--out results_misspec/report"
+
+
+# scaling studies (config/scale.yaml, branch feat-scale): metrics against the number of individuals,
+# parameters and outputs per individual; end points from results_v3
+rule scale_report:
+    input:
+        code=CODE + ["workflow/scripts/scale_report.py"],
+        cfg="config/scale.yaml",
+    output:
+        "results_scale/report/report.md",
+        "results_scale/report/scale_n.png",
+        "results_scale/report/scale_p.png",
+        "results_scale/report/scale_d.png",
+        "results_scale/report/traces.png",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/scale_report.py --res results_scale --v3 results_v3 "
+        "--config {input.cfg} --out results_scale/report"
