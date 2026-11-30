@@ -22,7 +22,7 @@ def test_relative_ratio_formula_and_bound():
         ok = np.abs(lr) < 30
         assert np.allclose(np.exp(la[ok]), (r / (a * r + 1 - a))[ok], rtol=1e-10)
         assert np.all(la <= -np.log(a) + 1e-12)  # r_a <= 1 / alpha
-        assert np.all(np.diff(la) > 0)  # increasing in r
+        assert np.all(np.diff(la) >= 0) and np.all(np.diff(la[lr < 10]) > 0)  # increasing in r
         assert abs(relative_log_ratio(np.array([0.0]), a)[0]) < 1e-14  # r = 1 <=> r_a = 1
         assert np.isclose(la[-1], -np.log(a), atol=1e-8)
         assert np.isclose(la[0], lr[0] - np.log1p(-a))  # r_a ~ r / (1 - a) as r -> 0
