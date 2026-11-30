@@ -85,7 +85,6 @@ rule misspec_report:
         cfg="config/misspec.yaml",
     output:
         "results_misspec/report/report.md",
-        "results_gof/report/gof.md",
         "results_misspec/report/traces.png",
         "results_misspec/report/fit_vs_data.png",
     conda:

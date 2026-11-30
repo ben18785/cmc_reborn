@@ -1,0 +1,47 @@
+# Sensitivity of the goodness-of-fit test (config/gof.yaml) to the length of the warm-started refit:
+# 40 sweeps instead of 10, on the cheaper examples (four well specified, one mildly misspecified).
+# Same data and fit settings as config/gof.yaml (same seeds). Findings: notes/gof.md.
+results: results_gof_k40
+seeds: [1, 2, 3]
+gof: {B: 39, refit_sweeps: 40, sim_mult: 4, n_folds: 5, workers: 4}
+examples:
+  growth_tracked:
+    kind: growth
+    model: {noise_sd: 0.1, design: tracked}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+  gene:
+    model: {capture: 0.3}
+    n_cells: 2000
+    holdout: [3, 6]
+    n_sweeps: 40
+  bd_ssa_tracked:
+    kind: bd_ssa
+    experiment: ssa
+    model: {design: tracked}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings: &bs {n_particles: 20000, n_fit: 16000, n_reps: 2}
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+  bd_b2:
+    kind: bd_ssa
+    experiment: misspec
+    model: {design: tracked}
+    generator: {kind: bd_burst, model: {design: tracked, burst: 2}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings: *bs
+methods:
+  iter_mlp: {kind: iterate, ratio: mlp}
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4, save_particles: true}
