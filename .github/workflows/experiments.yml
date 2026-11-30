@@ -13,7 +13,7 @@ on:
         description: "config file"
         default: "config/config.yaml"
       task:
-        description: "fit (fits, then summarise) or ppc (posterior predictive checks of committed fits; `only` is a regex on examples)"
+        description: "fit (fits, then summarise), ppc (posterior predictive checks of committed fits; `only` is a regex on examples) or classcheck (classifier-only check of the config's `classcheck`; `only` is a regex on examples)"
         default: "fit"
       seed:
         description: "ppc only: data set (seed) to check"
@@ -243,3 +243,48 @@ jobs:
           path: |
             ${{ needs.ppc_plan.outputs.res }}/ppc
             ${{ needs.ppc_plan.outputs.res }}/summary/ppc
+  classcheck_plan:
+    if: inputs.task == 'classcheck'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.mk.outputs.matrix }}
+      res: ${{ steps.mk.outputs.res }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: mk
+        env:
+          ONLY: ${{ inputs.only }}
+          CFG: ${{ inputs.config }}
+        run: |
+          pip install pyyaml==6.0.4 >/dev/null
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re, yaml
+          c = yaml.safe_load(open(os.environ["CFG"]))
+          only = os.environ.get("ONLY") or ""
+          inc = [dict(example=e) for e in c["classcheck"]["examples"] if not only or re.search(only, e)]
+          print("matrix=" + json.dumps({"include": inc}))
+          print("res=" + c.get("results", "results"))
+          PY
+  classcheck:
+    needs: classcheck_plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.classcheck_plan.outputs.matrix) }}
+    name: classcheck-${{ matrix.example }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-lock.txt && pip install -e .
+      - run: |
+          RES=${{ needs.classcheck_plan.outputs.res }}
+          snakemake $RES/classcheck/${{ matrix.example }}.json --cores 2 \
+            --configfile ${{ inputs.config }} --config config_file=${{ inputs.config }} results=$RES \
+            --allowed-rules classcheck
+      - uses: actions/upload-artifact@v4
+        with:
+          name: classcheck-${{ matrix.example }}
+          path: ${{ needs.classcheck_plan.outputs.res }}/classcheck/${{ matrix.example }}.json

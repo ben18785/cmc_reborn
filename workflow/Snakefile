@@ -376,3 +376,19 @@ rule ppc_plots:
     shell:
         "PYTHONPATH=.:workflow/scripts python workflow/scripts/plot_ppc.py --ppc {RES}/ppc --config {params.cfg} "
         "--out {output}"
+
+
+# classifier-only check of the trajectory features (config/traj.yaml `classcheck`; no CMC): data from
+# the true population against the population with its spread shrunk, held-out AUC per feature map
+rule classcheck:
+    input:
+        code=CODE + ["workflow/scripts/classcheck.py"],
+    output:
+        RES + "/classcheck/{example}.json",
+    params:
+        cfg=CFG,
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/classcheck.py --example {wildcards.example} --config {params.cfg} "
+        "--out {output}"

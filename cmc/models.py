@@ -105,6 +105,12 @@ class Model:
         """Map parameters to a canonical representative where the model has an exact symmetry."""
         return theta
 
+    def series_layout(self, cols) -> tuple[int, int]:
+        """(n_times, n_series) of the outputs `cols` of one block, read time-major (every series at
+        the first time, then at the next, ...); used by the trajectory features (ratio.traj_features).
+        Default: a single time (a snapshot block), so trajectory features fall back to raw."""
+        return 1, len(cols)
+
     # ---- data-generating population (overridden)
     def sample_population(self, n: int, rng: np.random.Generator) -> np.ndarray:
         raise NotImplementedError
@@ -291,6 +297,15 @@ class GrowthFactor(Model):
             full[2 * k + 1] = np.log(np.maximum(P, 1e-12))
         return np.stack([full[int(c)] for c in cols], axis=1)
 
+    def series_layout(self, cols):
+        """(log R, log P) per condition; a tracked block is one dose at consecutive times"""
+        cols = np.asarray(cols)
+        assert len(cols) % 2 == 0 and np.all(cols[0::2] % 2 == 0) and np.all(cols[1::2] == cols[0::2] + 1)
+        k = cols[0::2] // 2
+        if len({self.conds[int(i)][0] for i in k}) > 1:
+            return 1, len(cols)  # not one dose's time course
+        return len(k), 2
+
     def sample_population(self, n, rng):
         return self.pop_mean + self.pop_sd * rng.standard_normal((n, self.p))
 
@@ -435,6 +450,13 @@ class SSAModel(Model):
 
     def simulate_cols(self, theta, cols, rng):
         return self.observe_cols(theta, cols, rng)
+
+    def series_layout(self, cols):
+        """time-major, the n_obs observed species at each time"""
+        cols = np.asarray(cols)
+        nt = len(cols) // self.n_obs
+        assert len(cols) == nt * self.n_obs and np.all(cols % self.n_obs == np.tile(np.arange(self.n_obs), nt))
+        return nt, self.n_obs
 
 
 class BirthDeathSSA(SSAModel):
@@ -724,6 +746,9 @@ class Transfection(Model):
 
     def simulate_cols(self, theta, cols, rng):
         return self.observe_cols(self.latent(theta), cols, rng)
+
+    def series_layout(self, cols):
+        return len(cols), 1  # one series: log fluorescence over time
 
     def _whiten(self, x, cols):
         """AR(1) noise: maps the residuals to independent N(0, sigma^2) innovations (linear, so it is

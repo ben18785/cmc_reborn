@@ -1,0 +1,68 @@
+# Trajectory features for the classifier (branch feat-traj; notes/traj.md). On tracked data plain CMC
+# under-fits the cell-to-cell spread (bd_ssa_tracked: data ED 0.025-0.049 against the NPMLE's
+# 0.004-0.008; Fano factor of X1 about 12 against 18). Hypothesis: the raw time points are highly
+# correlated, so the MLP learns the mean difference but not the spread difference. Here the classifier
+# sees a different (injective) map of each trajectory: `incr` (first value and increments per series)
+# or `raw+summ` (raw plus per-series summaries); see cmc/ratio.py traj_features.
+# Methods: iter_mlp (plain CMC, v3 settings, raw features), iter_mlp_incr, iter_mlp_summ, and the
+# exact-likelihood NPMLE as reference. Examples as in config/v3.yaml (same data) plus the misspecified
+# bd_b4 of config/misspec.yaml.
+# `classcheck` (rule classcheck, experiments.yml task=classcheck): classifier only, no CMC, data
+# from the true population against the population with its log-parameter spread shrunk by `shrinks`.
+results: results_traj
+seeds: [1, 2, 3]
+examples:
+  bd_ssa_tracked:
+    kind: bd_ssa
+    experiment: ssa
+    model: {design: tracked}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings: &bs {n_particles: 20000, n_fit: 16000, n_reps: 2}
+    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, npmle]
+  growth_tracked:
+    kind: growth
+    model: {noise_sd: 0.1, design: tracked}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, npmle]
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, npmle]
+  bd_b4:
+    kind: bd_ssa
+    experiment: misspec
+    model: {design: tracked}
+    generator: {kind: bd_burst, model: {design: tracked, burst: 4}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings: *bs
+    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, npmle]
+methods:
+  iter_mlp: {kind: iterate, ratio: mlp}
+  iter_mlp_incr: {kind: iterate, ratio: mlp, settings: {features: incr}}
+  iter_mlp_summ: {kind: iterate, ratio: mlp, settings: {features: raw+summ}}
+  npmle:
+    kind: external
+    tool: npmle
+    n_grid: 4000
+    n_new: 3000
+    n_rounds: 8
+    minutes: 240
+classcheck:
+  examples: [bd_ssa_tracked, growth_tracked, tf_sim]
+  shrinks: [0.0, 0.2, 0.3]
+  features: [raw, incr, raw+summ]
+  reps: 3
+  n_eval: 5000
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}

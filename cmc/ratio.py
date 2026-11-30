@@ -16,6 +16,17 @@ Counts (model.discrete) are dequantised for KDEs: q -> log1p(q + U(0,1)).
 Adding the same U(0,1) jitter to both samples leaves the ratio of the pmfs
 unchanged, and log1p is a bijection, so the ratio is preserved. Classifiers
 use log1p(q) directly.
+
+Trajectory features (`traj_features`, option `features` of infer.Settings): a classifier may see a
+fixed map of each sample instead of the raw outputs. A block of a tracked design holds n_times x
+n_series outputs, time-major (series 1..S at time 1, then at time 2, ...; Model.series_layout).
+    raw       the outputs themselves (after log1p for counts): the old behaviour
+    incr      per series (x_1, x_2 - x_1, ..., x_T - x_{T-1}): an invertible linear map, so the
+              density ratio at corresponding points, and hence CMC's fixed point, is unchanged
+    raw+summ  raw plus per-series summaries: mean level, mean and variance of the increments, and the
+              mean difference to series 1 (a log ratio, the features being logs) when S > 1. Keeps
+              raw, so the map is injective and again leaves the ratio unchanged
+A block with a single time has no series: every map falls back to raw.
 """
 from __future__ import annotations
 
@@ -30,6 +41,38 @@ def _features(q, discrete, rng=None, dequantise=False):
     if dequantise:
         q = q + rng.uniform(size=q.shape)
     return np.log1p(q)
+
+
+TRAJ_FEATURES = ("raw", "incr", "raw+summ")
+
+
+def traj_features(x, kind="raw", layout=None):
+    """Map the (feature-space) samples x (n x n_times*n_series, time-major) to the classifier's
+    inputs; layout = (n_times, n_series). See the module docstring."""
+    if kind in ("", "raw"):
+        return x
+    if kind not in TRAJ_FEATURES:
+        raise ValueError(f"unknown features {kind!r}")
+    nt, ns = layout
+    assert x.shape[1] == nt * ns, (x.shape, layout)
+    if nt < 2:  # a snapshot block: no time series, nothing to difference or summarise
+        return x
+    X = x.reshape(len(x), nt, ns)
+    d = np.diff(X, axis=1)
+    if kind == "incr":
+        return np.concatenate([X[:, :1], d], axis=1).reshape(len(x), -1)
+    summ = [X.mean(1), d.mean(1), d.var(1)]
+    if ns > 1:
+        summ.append((X[:, :, 1:] - X[:, :, :1]).mean(1))
+    return np.hstack([x] + summ)
+
+
+def incr_inverse(z, layout):
+    """Inverse of traj_features(., 'incr', layout) (cumulative sums per series)."""
+    nt, ns = layout
+    if nt < 2:
+        return z
+    return np.cumsum(z.reshape(len(z), nt, ns), axis=1).reshape(len(z), -1)
 
 
 class KdeRatio:
@@ -60,8 +103,14 @@ class ClassifierRatio:
     """kind: 'logistic2' (logistic regression on quadratic features; exact for
     Gaussian blocks) or 'mlp' (two hidden layers, early stopping)."""
 
-    def __init__(self, kind="mlp", discrete=False, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0):
+    def __init__(self, kind="mlp", discrete=False, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0,
+                 features="raw", layout=None):
         self.kind, self.discrete, self.seed = kind, discrete, seed
+        # trajectory feature map (traj_features), applied after log1p and before any coarsening,
+        # identically to data, simulations and evaluation points
+        if features not in ("", "raw") and kind == "logistic_bins":
+            raise ValueError("trajectory features need a continuous classifier (mlp, logistic2)")
+        self.features, self.layout = features or "raw", layout
         self.hidden, self.alpha = hidden, alpha
         # coarsen > 0: matching up to a tolerance. Every sample the classifier sees (data, simulations,
         # evaluation points) gets fresh Gaussian noise with sd coarsen x the data's sd of that feature
@@ -69,6 +118,9 @@ class ClassifierRatio:
         # distributions is injective, so a population that reproduces the data is still a fixed point.
         self.coarsen = coarsen
         self._rng = np.random.default_rng(seed + 1)
+
+    def _map(self, q):
+        return traj_features(_features(q, self.discrete), self.features, self.layout)
 
     def _blur(self, x):
         return x + self._h * self._rng.standard_normal(x.shape) if self.coarsen > 0 else x
@@ -111,8 +163,8 @@ class ClassifierRatio:
 
     def fit(self, data, sim, weight=None):
         """`weight`: optional per-cell weights on the data (mean 1), e.g. Bayesian bootstrap."""
-        x1 = _features(data, self.discrete)
-        x0 = _features(sim, self.discrete)
+        x1 = self._map(data)
+        x0 = self._map(sim)
         if self.coarsen > 0:
             self._h = self.coarsen * x1.std(0)
         x1, x0 = self._blur(x1), self._blur(x0)
@@ -130,7 +182,7 @@ class ClassifierRatio:
         return self
 
     def log_ratio(self, q):
-        x = self._blur(_features(q, self.discrete))
+        x = self._blur(self._map(q))
         p = self.clf.predict_proba(x)[:, 1]
         p = np.clip(p, 1e-12, 1 - 1e-12)
         return np.log(p) - np.log1p(-p) + self.offset
@@ -166,9 +218,12 @@ class VineJointRatio:
         return lt - lp
 
 
-def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0):
+def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0, features="raw", layout=None):
     if kind == "kde":
+        if features not in ("", "raw"):
+            raise ValueError("trajectory features are for the classifiers only")
         return KdeRatio(discrete=discrete, rng=rng)
     if kind in ("logistic2", "logistic_bins", "mlp"):
-        return ClassifierRatio(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha, coarsen=coarsen)
+        return ClassifierRatio(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha, coarsen=coarsen,
+                               features=features, layout=layout)
     raise ValueError(kind)

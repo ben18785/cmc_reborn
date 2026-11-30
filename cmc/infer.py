@@ -30,7 +30,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 from scipy.special import logsumexp
 
-from .ratio import VineJointRatio, make_ratio
+from .ratio import TRAJ_FEATURES, VineJointRatio, make_ratio
 
 
 @dataclass
@@ -51,8 +51,11 @@ class Settings:
     trunc_lvl: int | None = None  # vine baseline only
     threads: int = 1
     avg_last: int = 0  # > 0: return the particles of the last `avg_last` sweeps pooled (iterate averaging)
-    features: str = ""  # "pcaK": the classifier sees the K leading principal components of each block
-                        # (computed from the observed data, applied identically to data and simulations)
+    features: str = "raw"  # classifier inputs. "raw" (or ""): the outputs (old behaviour). "pcaK": the K
+                           # leading principal components of each block (computed from the observed data,
+                           # applied identically to data and simulations). Trajectory maps (ratio.traj_features;
+                           # per output series of a tracked block, Model.series_layout): "incr" (first value
+                           # and increments, invertible), "raw+summ" (raw plus per-series summaries)
     step_decay: float = 0.0  # > 0: stochastic approximation, step (step_burn / sweep)^step_decay after
     step_burn: int = 30      # the first step_burn sweeps (which use `step`)
     jitter_step: bool = False  # True: the Liu-West jitter variance scales with the step,
@@ -145,16 +148,17 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
     pool = []
     cell_acc = {j: [] for j in fit_blocks}
     feat = {}
+    traj = s.features if s.features in TRAJ_FEATURES else "raw"
     for j in fit_blocks:
-        if s.features.startswith("pca"):
+        if s.features in ("", "raw") or s.features in TRAJ_FEATURES:
+            feat[j] = lambda Y: Y  # trajectory maps are applied inside the classifier
+        elif s.features.startswith("pca"):
             k = int(s.features[3:])
             mu_j = data[j].mean(0)
             V = np.linalg.svd(data[j] - mu_j, full_matrices=False)[2][:k]
             feat[j] = (lambda Y, mu_j=mu_j, V=V: (Y - mu_j) @ V.T)
-        elif s.features:
-            raise ValueError(s.features)
         else:
-            feat[j] = lambda Y: Y
+            raise ValueError(s.features)
         if s.coarsen > 0:
             feat[j] = (lambda Y, g=feat[j]: g(Y + s.coarsen * rng.standard_normal(Y.shape)))
     for sweep in range(s.n_sweeps):
@@ -172,7 +176,8 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
                 est = targets.get(j)
                 if est is None or s.ratio != "kde":
                     est = make_ratio(s.ratio, model.discrete, rng, seed=int(rng.integers(1 << 31)),
-                                     hidden=tuple(s.hidden), alpha=s.alpha, coarsen=s.coarsen_rel)
+                                     hidden=tuple(s.hidden), alpha=s.alpha, coarsen=s.coarsen_rel,
+                                     features=traj, layout=model.series_layout(cols))
                     targets[j] = est
                 idx = systematic_resample(logw, s.n_fit, rng)
                 q_train = model.observe_cols(lat[idx], cols, rng) if s.noise else lat[idx][:, cols]
