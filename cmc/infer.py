@@ -146,7 +146,14 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
     cell_acc = {j: [] for j in fit_blocks}
     feat = {}
     for j in fit_blocks:
-        if s.features.startswith("pca"):
+        if s.features.startswith("pca") and model.discrete:
+            # counts: principal components of log1p(counts); the classifier then gets continuous
+            # features (clf_discrete below), as the log1p is already applied here
+            k = int(s.features[3:])
+            mu_j = np.log1p(data[j]).mean(0)
+            V = np.linalg.svd(np.log1p(data[j]) - mu_j, full_matrices=False)[2][:k]
+            feat[j] = (lambda Y, mu_j=mu_j, V=V: (np.log1p(Y) - mu_j) @ V.T)
+        elif s.features.startswith("pca"):
             k = int(s.features[3:])
             mu_j = data[j].mean(0)
             V = np.linalg.svd(data[j] - mu_j, full_matrices=False)[2][:k]
@@ -171,7 +178,7 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
             else:
                 est = targets.get(j)
                 if est is None or s.ratio != "kde":
-                    est = make_ratio(s.ratio, model.discrete, rng, seed=int(rng.integers(1 << 31)),
+                    est = make_ratio(s.ratio, model.discrete and not s.features, rng, seed=int(rng.integers(1 << 31)),
                                      hidden=tuple(s.hidden), alpha=s.alpha, coarsen=s.coarsen_rel)
                     targets[j] = est
                 idx = systematic_resample(logw, s.n_fit, rng)

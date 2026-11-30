@@ -351,36 +351,86 @@ class GeneExpression(Model):
     X_g(t) ~ Poisson(k_g / gamma_g (1 - exp(-gamma_g t))) exactly (intrinsic
     noise). Capture is binomial with efficiency `capture` (as in scRNA-seq), so
     the measured count is Poisson(capture * lambda). Each snapshot measures all
-    three genes on the same cells at one time. Transcription rates are
-    correlated across genes within a cell (shared extrinsic factor)."""
+    genes on the same cells at one time. Transcription rates are correlated
+    across genes within a cell (shared extrinsic factor).
 
-    def __init__(self, times=(0.5, 1, 2, 3, 4, 6, 8, 12), capture=0.3, corr=0.6):
-        lower = np.log([1.0, 1.0, 1.0, 0.05, 0.05, 0.05])
-        upper = np.log([300.0, 300.0, 300.0, 2.0, 2.0, 2.0])
-        blocks = [np.array([3 * k, 3 * k + 1, 3 * k + 2]) for k in range(len(times))]
+    Scaling options (config/scale.yaml; the defaults give the original three-gene model exactly):
+    n_genes    number of genes G (outputs per snapshot). With n_modules = 0 every gene has its own
+               (log k, log gamma), so p = 2 G: genes 1-3 as in the original model, further genes'
+               population means drawn once from a fixed generator (`gene_seed`) around the same values.
+    n_modules  M > 0: G genes driven by M modules, so p = 2 M whatever G. Parameters per cell are the
+               modules' log transcription levels log a_m and log decay rates log b_m; gene i belongs
+               to module i mod M with known, fixed gene-specific offsets u_i, v_i (from `gene_seed`):
+               log k_i = log a_m + u_i, log gamma_i = log b_m + v_i. Many outputs, few parameters."""
+
+    def __init__(self, times=(0.5, 1, 2, 3, 4, 6, 8, 12), capture=0.3, corr=0.6, n_genes=3, n_modules=0,
+                 gene_seed=5):
+        G, M = int(n_genes), int(n_modules)
+        if G < 3 and M == 0:
+            raise ValueError("n_genes >= 3")
+        base_k, base_g = np.array([40.0, 20.0, 80.0]), np.array([0.3, 0.5, 0.2])
+        grng = np.random.default_rng(gene_seed)
+        n_par = M if M > 0 else G  # transcription parameters (= decay parameters)
+        mk, mg = np.log(base_k[np.arange(n_par) % 3]), np.log(base_g[np.arange(n_par) % 3])
+        if M == 0 and G > 3:  # extra genes: jittered copies of the first three
+            mk[3:] += 0.3 * grng.standard_normal(G - 3)
+            mg[3:] += 0.2 * grng.standard_normal(G - 3)
+        lower = np.log(np.r_[np.full(n_par, 1.0), np.full(n_par, 0.05)])
+        upper = np.log(np.r_[np.full(n_par, 300.0), np.full(n_par, 2.0)])
+        blocks = [np.arange(G * k, G * (k + 1)) for k in range(len(times))]
+        if M > 0:
+            names = [f"log_a{i+1}" for i in range(M)] + [f"log_b{i+1}" for i in range(M)]
+        else:
+            names = [f"log_k{i+1}" for i in range(G)] + [f"log_g{i+1}" for i in range(G)]
+        meta = dict(capture=capture, times=list(times), corr=corr)
+        if G != 3 or M:
+            meta.update(n_genes=G, n_modules=M, gene_seed=gene_seed)
         super().__init__(
             name="gene",
-            param_names=["log_k1", "log_k2", "log_k3", "log_g1", "log_g2", "log_g3"],
+            param_names=names,
             lower=lower,
             upper=upper,
             blocks=blocks,
             block_labels=[f"t={t:g}h" for t in times],
             discrete=True,
-            meta=dict(capture=capture, times=list(times), corr=corr),
+            meta=meta,
         )
         self.times = np.asarray(times, float)
         self.capture = capture
-        self.pop_mean = np.log([40.0, 20.0, 80.0, 0.3, 0.5, 0.2])
-        sds = np.array([0.3, 0.3, 0.3, 0.2, 0.2, 0.2])
-        C = np.eye(6)
-        C[:3, :3] = corr + (1 - corr) * np.eye(3)
+        self.n_genes, self.n_modules = G, M
+        if M > 0:
+            self.module = np.arange(G) % M
+            self.u = 0.5 * grng.standard_normal(G)  # gene-specific log offsets (known, fixed)
+            self.v = 0.3 * grng.standard_normal(G)
+        self.pop_mean = np.r_[mk, mg]
+        sds = np.r_[np.full(n_par, 0.3), np.full(n_par, 0.2)]
+        C = np.eye(2 * n_par)
+        C[:n_par, :n_par] = corr + (1 - corr) * np.eye(n_par)
         self.pop_cov = C * np.outer(sds, sds)
 
-    def latent(self, theta):
-        k = np.exp(theta[:, :3])
-        g = np.exp(theta[:, 3:])
-        lam = (k / g)[:, None, :] * (1 - np.exp(-g[:, None, :] * self.times[None, :, None]))
+    def _rates(self, theta):
+        n_par = self.p // 2
+        if self.n_modules:
+            return (np.exp(theta[:, self.module] + self.u), np.exp(theta[:, n_par + self.module] + self.v))
+        return np.exp(theta[:, :n_par]), np.exp(theta[:, n_par:])
+
+    def _lam(self, theta, times):
+        k, g = self._rates(theta)
+        lam = (k / g)[:, None, :] * (1 - np.exp(-g[:, None, :] * times[None, :, None]))
         return (self.capture * lam).reshape(theta.shape[0], -1)
+
+    def latent(self, theta):
+        return self._lam(theta, self.times)
+
+    def latent_cols(self, theta, cols):
+        cols = np.asarray(cols)
+        G = self.n_genes
+        tk = np.unique(cols // G)
+        if self.n_genes == 3 and not self.n_modules:
+            return self.latent(theta)[:, cols]  # original model: unchanged
+        lat = self._lam(theta, self.times[tk])
+        pos = np.searchsorted(tk, cols // G) * G + cols % G
+        return lat[:, pos]
 
     def observe(self, latent, rng):
         return rng.poisson(latent).astype(float)
@@ -834,3 +884,9 @@ def make_snapshot_data(model: Model, n_cells: int, rng: np.random.Generator) -> 
         q = model.simulate(theta, rng, noise=True)
         data.append(q[:, b])
     return data
+
+
+def subsample_blocks(blocks: list[np.ndarray], frac: float, rng: np.random.Generator) -> list[np.ndarray]:
+    """A random fraction `frac` of the rows (individuals) of every block, without replacement, in their
+    original order (at least one row per block). Used to subsample real data sets (make_data.py)."""
+    return [d[np.sort(rng.choice(len(d), max(1, int(round(frac * len(d)))), replace=False))] for d in blocks]

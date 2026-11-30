@@ -10,7 +10,7 @@ import yaml
 import numpy as np
 
 from cmc.metrics import energy_distance
-from cmc.models import make_model, make_snapshot_data
+from cmc.models import make_model, make_snapshot_data, subsample_blocks
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--example", required=True)
@@ -23,13 +23,25 @@ cfg = yaml.safe_load(open(a.config))
 ex = cfg["examples"][a.example]
 model = make_model(ex.get("kind", a.example), **ex["model"])
 rng = np.random.default_rng(1000 * a.seed + 17)
+
+
+def subsample(blocks):
+    """`subsample: {frac, seed}` (config/scale.yaml; default off): keep a random fraction of the
+    individuals of every block of a real data set, a different subset for every data seed. Drawn
+    from its own generator, so the rest of this script is unchanged."""
+    sub = ex.get("subsample")
+    if not sub:
+        return blocks
+    return subsample_blocks(blocks, sub["frac"], np.random.default_rng([int(sub.get("seed", 0)), a.seed]))
+
+
 if "data_tracks" in ex:  # real data (transfection): log fluorescence of each cell at the model's times
     rows = [r for r in open(ex["data_tracks"]).read().splitlines() if not r.startswith("#")]
     t = np.array([float(r.split(",")[0]) for r in rows[2:]])
     Y = np.array([[float(x) for x in r.split(",")[1:]] for r in rows[2:]])
     idx = [int(np.argmin(np.abs(t - tt))) for tt in model.meta["times"]]
     assert np.allclose(t[idx], model.meta["times"], atol=0.01)
-    data = [np.log(Y[idx].T)]
+    data = subsample([np.log(Y[idx].T)])
     np.savez_compressed(a.out, truth=np.zeros((0, model.p)), floor=np.full(len(data), np.nan), block0=data[0])
     raise SystemExit
 if "data_csv" in ex:  # real data (fish functional response): one block per initial prey number
@@ -38,6 +50,7 @@ if "data_csv" in ex:  # real data (fish functional response): one block per init
     rows = [r for r in csv.DictReader(open(ex["data_csv"])) if r["exclude"] == "No"]
     data = [np.array([[float(r["n_prey_eaten"])] for r in rows if int(r["n_prey_initial"]) == n0])
             for n0 in model.n0s]
+    data = subsample(data)
     np.savez_compressed(a.out, truth=np.zeros((0, model.p)), floor=np.full(len(data), np.nan),
                         **{f"block{j}": d for j, d in enumerate(data)})
     raise SystemExit

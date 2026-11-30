@@ -1,0 +1,180 @@
+# Scaling studies (branch feat-scale; notes/scale.md). How does CMC behave with
+#   item 6: few individuals (n), item 7: more parameters per individual (p), item 8: more outputs per
+#   individual (d), against exact-likelihood references (NPMLE, Gaussian hierarchical Bayes)?
+# CMC uses the v3 settings throughout (config/v3.yaml), so each grid point differs from v3 in one thing.
+# The anchor points already in results_v3 are not rerun (same data, same settings; read by the report):
+#   n = 2000 gene  -> v3 gene_n2000; 100% fish -> v3 fish_real / fish_sim (95 per block);
+#   p = 5 linear   -> v3 linear_bayes; p = 6 gene -> v3 gene_n2000.
+# 150 fits in all, 3 seeds each.
+#
+# Item 6 (n). gene (6 log-rates, 8 snapshot blocks) with 50, 100, 300, 1000 cells per block (v3: 2000);
+#   fish real data subsampled to 25% and 50% of the fish of every block (a different subset per seed;
+#   `subsample` in make_data.py) and fish_sim with as many fish per block (24, 48; v3: 95). Methods:
+#   CMC, its Bayesian bootstrap (does the spread widen as n falls?), exact NPMLE, and for gene the exact
+#   Gaussian hierarchical Bayes (correctly specified there; for fish it is misspecified, v3 4.5, so the
+#   fish reference is the NPMLE only).
+# Item 7 (p). LinearGaussian with p = 10, 20 (and v3's p = 5). 24 blocks throughout (the same number of
+#   classifier fits per sweep), each observing d = 2p/5 random projections (d = 2, 4, 8): the ratio of
+#   per-block moments to population moments stays 4.6-6 (24 (d + d(d+1)/2) against p + p(p+1)/2:
+#   120/20, 336/65, 1056/230), so the population stays identified to a similar degree, and each output
+#   carries a similar signal (A ~ N(0, 1/p)). At p = 20 CMC also with 200k particles. Plus a gene
+#   variant with 6 genes (p = 12; 6 outputs per block) against v3 gene (p = 6).
+# Item 8 (d). gene modules: G = 10, 30, 100 genes (outputs per cell) driven by 2 modules, so p = 4 for
+#   every G (GeneExpression n_modules); 2000 cells per block, 8 blocks. More genes means more
+#   information per cell, so the exact methods should improve or stay put with G: any loss is CMC's
+#   classifier in d dimensions. Methods: CMC (MLP on all G log counts), CMC on the 8 leading principal
+#   components of each block's log counts (a summary-statistic variant), exact NPMLE and Gaussian Bayes.
+results: results_scale
+seeds: [1, 2, 3]
+examples:
+  # ---- item 6: number of individuals
+  gene_n50:
+    kind: gene
+    experiment: scale_n
+    model: {capture: 0.3}
+    n_cells: 50
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, bb_mlp, npmle, bayes_gauss]
+  gene_n100:
+    kind: gene
+    experiment: scale_n
+    model: {capture: 0.3}
+    n_cells: 100
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, bb_mlp, npmle, bayes_gauss]
+  gene_n300:
+    kind: gene
+    experiment: scale_n
+    model: {capture: 0.3}
+    n_cells: 300
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, bb_mlp, npmle, bayes_gauss]
+  gene_n1000:
+    kind: gene
+    experiment: scale_n
+    model: {capture: 0.3}
+    n_cells: 1000
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, bb_mlp, npmle, bayes_gauss]
+  fish_real_f25:
+    kind: fish
+    experiment: scale_n
+    data_csv: data/fish/functional_response.csv
+    subsample: {frac: 0.25, seed: 0}
+    model: {}
+    n_cells: 24
+    holdout: []
+    n_sweeps: 40
+    settings: &fish {rejuv: ess, shrink: 0.99}
+    methods: [iter_bins, bb_bins, npmle]
+  fish_real_f50:
+    kind: fish
+    experiment: scale_n
+    data_csv: data/fish/functional_response.csv
+    subsample: {frac: 0.5, seed: 0}
+    model: {}
+    n_cells: 48
+    holdout: []
+    n_sweeps: 40
+    settings: *fish
+    methods: [iter_bins, bb_bins, npmle]
+  fish_sim_n24:
+    kind: fish
+    experiment: scale_n
+    model: {}
+    n_cells: 24
+    holdout: []
+    n_sweeps: 40
+    settings: *fish
+    methods: [iter_bins, bb_bins, npmle]
+  fish_sim_n48:
+    kind: fish
+    experiment: scale_n
+    model: {}
+    n_cells: 48
+    holdout: []
+    n_sweeps: 40
+    settings: *fish
+    methods: [iter_bins, bb_bins, npmle]
+  # ---- item 7: number of parameters
+  linear_p10:
+    kind: linear
+    experiment: scale_p
+    model: {p: 10, n_blocks: 24, d: 4, sigma: 0.5}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, npmle, bayes_gauss]
+  linear_p20:
+    kind: linear
+    experiment: scale_p
+    model: {p: 20, n_blocks: 24, d: 8, sigma: 0.5}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, iter_mlp_200k, npmle, bayes_gauss]
+  gene_g6:
+    kind: gene
+    experiment: scale_p
+    model: {capture: 0.3, n_genes: 6}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, npmle, bayes_gauss]
+  # ---- item 8: number of outputs per individual
+  gmod_d10:
+    kind: gene
+    experiment: scale_d
+    model: {capture: 0.3, n_genes: 10, n_modules: 2}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, iter_mlp_pca8, npmle, bayes_gauss]
+  gmod_d30:
+    kind: gene
+    experiment: scale_d
+    model: {capture: 0.3, n_genes: 30, n_modules: 2}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, iter_mlp_pca8, npmle, bayes_gauss]
+  gmod_d100:
+    kind: gene
+    experiment: scale_d
+    model: {capture: 0.3, n_genes: 100, n_modules: 2}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, iter_mlp_pca8, npmle, bayes_gauss]
+methods:
+  iter_mlp: {kind: iterate, ratio: mlp}
+  iter_mlp_200k: {kind: iterate, ratio: mlp, settings: {n_particles: 200000}}
+  iter_mlp_pca8: {kind: iterate, ratio: mlp, settings: {features: pca8}}
+  iter_bins: {kind: iterate, ratio: logistic_bins}
+  bb_mlp: {kind: bootstrap, ratio: mlp, n_boot: 20}
+  bb_bins: {kind: bootstrap, ratio: logistic_bins, n_boot: 20}
+  bayes_gauss: {kind: bayes, lik: exact, n_comp: 1}
+  npmle:
+    kind: external
+    tool: npmle
+    n_grid: 4000
+    n_new: 3000
+    n_rounds: 8
+    minutes: 240
+bayes:
+  n_burn: 3000
+  n_keep: 2000
+  thin: 10
+  n_pop: 1000
+  sigma_scale: 0.25
+  nu_extra: 3.0
+  n_init: 500
+  nre_train: 40000
+  nre_rounds: 3
+  nre_hidden: [128, 128]
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}
