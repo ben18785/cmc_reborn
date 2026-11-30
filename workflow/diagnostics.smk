@@ -18,6 +18,7 @@ rule all_diagnostics:
         "results_tfdiag/figures/tf_fit_vs_data.png",
         "results_stability/report/stability.md",
         "results_misspec/report/report.md",
+        "results_traj/report/report.md",
 
 
 # per round: data ED per sweep and its swing, theta ED, ESS after reweighting, clipped fraction
@@ -84,6 +85,7 @@ rule misspec_report:
         cfg="config/misspec.yaml",
     output:
         "results_misspec/report/report.md",
+        "results_traj/report/report.md",
         "results_misspec/report/traces.png",
         "results_misspec/report/fit_vs_data.png",
     conda:
@@ -91,3 +93,20 @@ rule misspec_report:
     shell:
         "PYTHONPATH=. python workflow/scripts/misspec_report.py --res results_misspec --config {input.cfg} "
         "--out results_misspec/report"
+
+
+# trajectory features (config/traj.yaml, branch feat-traj; notes/traj.md): the classifier-only check
+# and CMC with each feature map against the NPMLE; stability statistics, spread, fit against data
+rule traj_report:
+    input:
+        code=CODE + ["workflow/scripts/traj_report.py"],
+        cfg="config/traj.yaml",
+    output:
+        "results_traj/report/report.md",
+        "results_traj/report/traces.png",
+        "results_traj/report/fit_vs_data.png",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/traj_report.py --res results_traj --config {input.cfg} "
+        "--out results_traj/report"
