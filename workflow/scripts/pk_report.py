@@ -228,7 +228,7 @@ if prof:
 if F:
     fig, axs = plt.subplots(1, 4, figsize=(12, 2.8))
     for j, nm in enumerate(["log ka", "log CL", "log V", "log tlag"]):
-        for m in ORDER:
+        for m in MAIN:
             if m in F and 1 in F[m]:
                 d, _, _ = draws("pk_warfarin", m, 1)
                 axs[j].hist(d[:, j], bins=40, density=True, histtype="step", color=COL[m], label=LAB[m])
