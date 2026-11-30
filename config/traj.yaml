@@ -4,7 +4,8 @@
 # correlated, so the MLP learns the mean difference but not the spread difference. Here the classifier
 # sees a different (injective) map of each trajectory: `incr` (first value and increments per series)
 # or `raw+summ` (raw plus per-series summaries); see cmc/ratio.py traj_features.
-# Methods: iter_mlp (plain CMC, v3 settings, raw features), iter_mlp_incr, iter_mlp_summ, and the
+# Methods: iter_mlp (plain CMC, v3 settings, raw features), iter_mlp_incr, iter_mlp_summ, iter_mlp_loss
+# (raw, the mlp stopping early on validation log-loss instead of accuracy; added after classcheck) and the
 # exact-likelihood NPMLE as reference. Examples as in config/v3.yaml (same data) plus the misspecified
 # bd_b4 of config/misspec.yaml.
 # `classcheck` (rule classcheck, experiments.yml task=classcheck): classifier only, no CMC, data
@@ -20,14 +21,14 @@ examples:
     holdout: []
     n_sweeps: 160
     settings: &bs {n_particles: 20000, n_fit: 16000, n_reps: 2}
-    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, npmle]
+    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, iter_mlp_loss, npmle]
   growth_tracked:
     kind: growth
     model: {noise_sd: 0.1, design: tracked}
     n_cells: 2000
     holdout: []
     n_sweeps: 120
-    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, npmle]
+    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, iter_mlp_loss, npmle]
   tf_sim:
     kind: transfection
     experiment: transfection
@@ -35,7 +36,7 @@ examples:
     n_cells: 2565
     holdout: []
     n_sweeps: 150
-    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, npmle]
+    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, iter_mlp_loss, npmle]
   bd_b4:
     kind: bd_ssa
     experiment: misspec
@@ -45,11 +46,12 @@ examples:
     holdout: []
     n_sweeps: 160
     settings: *bs
-    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, npmle]
+    methods: [iter_mlp, iter_mlp_incr, iter_mlp_summ, iter_mlp_loss, npmle]
 methods:
   iter_mlp: {kind: iterate, ratio: mlp}
   iter_mlp_incr: {kind: iterate, ratio: mlp, settings: {features: incr}}
   iter_mlp_summ: {kind: iterate, ratio: mlp, settings: {features: raw+summ}}
+  iter_mlp_loss: {kind: iterate, ratio: mlp, settings: {stop: loss}}   # raw features, mlp early stopping on validation log-loss (classcheck)
   npmle:
     kind: external
     tool: npmle

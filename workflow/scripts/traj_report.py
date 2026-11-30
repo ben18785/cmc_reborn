@@ -36,10 +36,10 @@ a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 cfg = yaml.safe_load(open(a.config))
 examples = list(cfg["examples"])
-METHODS = ["iter_mlp", "iter_mlp_incr", "iter_mlp_summ", "iter_mlp_cnn", "npmle"]
+METHODS = ["iter_mlp", "iter_mlp_incr", "iter_mlp_summ", "iter_mlp_loss", "npmle"]
 LABEL = {"iter_mlp": "CMC raw", "iter_mlp_incr": "CMC incr", "iter_mlp_summ": "CMC raw+summ",
-         "iter_mlp_cnn": "CMC cnn", "npmle": "NPMLE (exact)"}
-COL = {"iter_mlp": "#2a6fdb", "iter_mlp_incr": "#e08a1e", "iter_mlp_summ": "#2e9e5b", "iter_mlp_cnn": "#8e44ad",
+         "iter_mlp_loss": "CMC raw, stop loss", "npmle": "NPMLE (exact)"}
+COL = {"iter_mlp": "#2a6fdb", "iter_mlp_incr": "#e08a1e", "iter_mlp_summ": "#2e9e5b", "iter_mlp_loss": "#c0392b",
        "npmle": "#333333"}
 rng = np.random.default_rng(0)
 
