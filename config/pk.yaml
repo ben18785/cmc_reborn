@@ -56,14 +56,14 @@ examples:
     design: warfarin
     n: 100
     model: &b {pop: bimodal, beta: [0.75, 1.0], err: [0.3, 0.1], cl_shift: 0.45, cl_mode_sd: 0.12}
-    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem]
+    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem, cmc_allo_sharp]
   pk_bimodal_n300:
     experiment: pk
     design: warfarin
     n: 300
     model: *b
     settings: *big
-    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem]
+    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem, cmc_allo_sharp]
   pk_warfarin:
     experiment: pk
     data: warfarin
@@ -88,6 +88,11 @@ methods:
   npmle_prof: {kind: pk_npmle, beta: profile, grid_cl: *gcl, grid_v: *gv, estimate_err: true, n_grid: 4000, n_new: 3000,
                n_rounds: 8, maxfev: 80}
   nlme_saem: {kind: pk_nlmixr2, est: saem}
+  # follow-up on the bimodal examples: the chosen CMC blurs the two CL modes (Liu-West jitter after every
+  # update, coarsening, pooling). As for fish (HANDOFF 4.5): smaller jitter (shrink 0.99), resample only when
+  # the ESS falls, no coarsening
+  cmc_allo_sharp: {kind: pk_cmc, ratio: mlp, beta: fixed, beta_fixed: [0.75, 1.0], err_from: npmle_prof, model: *cm,
+                   settings: {<<: *cs, coarsen_rel: 0.0, shrink: 0.99, rejuv: ess}}
   # tuning round (beta fixed; run on pk_sparse_n32, pk_sparse_n100, pk_warfarin; no longer in the example lists): the first CMC runs drifted (noisy ratios from 32 data rows against 8000
   # simulations). Variants: stochastic approximation (SA: step (burn / sweep)^0.7 after burn-in, last
   # sweeps pooled), class balance, residual features (observations minus a reference curve), coarsening

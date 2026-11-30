@@ -246,7 +246,7 @@ if bim:
         _, z = data(ex, 1)
         ax.hist(z["truth_eta"][:, 1], bins=60, density=True, color="0.85", label="truth")
         Fe = load(ex)
-        for m in ("cmc_prof", "npmle_prof", "nlme_saem"):
+        for m in ("cmc_prof", "cmc_allo_sharp", "npmle_prof", "nlme_saem"):
             if m in Fe and 1 in Fe[m]:
                 d, _, _ = draws(ex, m, 1)
                 ax.hist(d[:, 1], bins=60, density=True, histtype="step", color=COL[m], label=LAB[m])
