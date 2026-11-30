@@ -84,7 +84,7 @@ def _boot_one(args):
 
 
 common = dict(n_reps=st["n_reps"], n_fit=st["n_fit"], ess_frac=st["ess_frac"], shrink=st["shrink"],
-              clip=st["clip"], step=st["step"], rejuv=st.get("rejuv", "ess"), step_frac=st.get("step_frac", 1.0), threads=st["threads"], seed=a.seed,
+              clip=float(st["clip"]), step=float(st["step"]), rejuv=st.get("rejuv", "ess"), step_frac=st.get("step_frac", 1.0), threads=st["threads"], seed=a.seed,
               avg_last=int(st.get("avg_last", 0)), features=st.get("features", ""),
               step_decay=float(st.get("step_decay", 0.0)), step_burn=int(st.get("step_burn", 30)),
               hidden=tuple(st.get("hidden", (64, 64))), alpha=float(st.get("alpha", 1e-3)),

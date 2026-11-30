@@ -72,38 +72,38 @@ examples:
     methods: [iter_mlp, iter_mlp_warm, iter_mlp_ens5]
 methods:
   iter_mlp: {kind: iterate, ratio: mlp}
-  ra05: {kind: iterate, ratio: mlp, settings: {ratio_alpha: 0.05, clip: 1.0e9}}
-  ra10: {kind: iterate, ratio: mlp, settings: {ratio_alpha: 0.1, clip: 1.0e9}}
-  ra20: {kind: iterate, ratio: mlp, settings: {ratio_alpha: 0.2, clip: 1.0e9}}
+  ra05: {kind: iterate, ratio: mlp, settings: {ratio_alpha: 0.05, clip: 1.0e+9}}
+  ra10: {kind: iterate, ratio: mlp, settings: {ratio_alpha: 0.1, clip: 1.0e+9}}
+  ra20: {kind: iterate, ratio: mlp, settings: {ratio_alpha: 0.2, clip: 1.0e+9}}
   iter_mlp_warm: {kind: iterate, ratio: mlp, settings: {warm_start: true}}
   iter_mlp_ens5: {kind: iterate, ratio: mlp, settings: {n_ensemble: 5}}
   # transfection SA schedule (config/tfdiag7.yaml)
   sa_rc10:
     {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, coarsen_rel: 0.1}}
   sa_ra05:
-    {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, ratio_alpha: 0.05, clip: 1.0e9}}
+    {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, ratio_alpha: 0.05, clip: 1.0e+9}}
   sa_ra10:
-    {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, ratio_alpha: 0.1, clip: 1.0e9}}
+    {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, ratio_alpha: 0.1, clip: 1.0e+9}}
   sa_ra20:
-    {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, ratio_alpha: 0.2, clip: 1.0e9}}
+    {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, ratio_alpha: 0.2, clip: 1.0e+9}}
   # misspecified growth (config/misspec.yaml): 120 burn-in sweeps, then 120 SA sweeps pooled
   sa_rc10_growth:
     {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, coarsen_rel: 0.1}}
   sa_ra05_growth:
-    {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, ratio_alpha: 0.05, clip: 1.0e9}}
+    {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, ratio_alpha: 0.05, clip: 1.0e+9}}
   sa_ra10_growth:
-    {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, ratio_alpha: 0.1, clip: 1.0e9}}
+    {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, ratio_alpha: 0.1, clip: 1.0e+9}}
   sa_ra20_growth:
-    {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, ratio_alpha: 0.2, clip: 1.0e9}}
+    {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, ratio_alpha: 0.2, clip: 1.0e+9}}
   # misspecified birth-death (config/misspec.yaml): 160 burn-in sweeps, then 160 SA sweeps pooled
   sa_rc10_bd:
     {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, coarsen_rel: 0.1}}
   sa_ra05_bd:
-    {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, ratio_alpha: 0.05, clip: 1.0e9}}
+    {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, ratio_alpha: 0.05, clip: 1.0e+9}}
   sa_ra10_bd:
-    {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, ratio_alpha: 0.1, clip: 1.0e9}}
+    {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, ratio_alpha: 0.1, clip: 1.0e+9}}
   sa_ra20_bd:
-    {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, ratio_alpha: 0.2, clip: 1.0e9}}
+    {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, ratio_alpha: 0.2, clip: 1.0e+9}}
 bayes: {}
 settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
   one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}
