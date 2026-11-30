@@ -37,13 +37,13 @@ examples:
     design: warfarin
     n: 32
     model: *g
-    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem, v_sa, v_sa_bal, v_sa_bal_res, v_sa_res, v_sa_bal_res_c10, v_sa_bal_res_small]
+    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem]
   pk_sparse_n100:
     experiment: pk
     design: warfarin
     n: 100
     model: *g
-    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem, v_sa, v_sa_bal, v_sa_bal_res, v_sa_res, v_sa_bal_res_c10, v_sa_bal_res_small]
+    methods: [cmc_allo, cmc_prof, npmle_allo, npmle_prof, nlme_saem]
   pk_sparse_n300:
     experiment: pk
     design: warfarin
@@ -68,9 +68,12 @@ examples:
     experiment: pk
     data: warfarin
     model: {err: [0.3, 0.1]}
-    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem, v_sa, v_sa_bal, v_sa_bal_res, v_sa_res, v_sa_bal_res_c10, v_sa_bal_res_small]
+    methods: [cmc_allo, cmc_prof, cmc_exact_allo, npmle_allo, npmle_prof, nlme_saem]
 methods:
-  cmc_allo: {kind: pk_cmc, ratio: mlp, beta: fixed, beta_fixed: [0.75, 1.0], err_from: npmle_prof}
+  # CMC as chosen by the tuning round (run 46462807733; v_* below): balanced classes, residual features,
+  # stochastic approximation after a burn-in with the last sweeps pooled, relative coarsening 0.1
+  cmc_allo: {kind: pk_cmc, ratio: mlp, beta: fixed, beta_fixed: [0.75, 1.0], err_from: npmle_prof, model: &cm {features: resid},
+             settings: &cs {n_sweeps: 200, step_decay: 0.7, step_burn: 50, avg_last: 100, balance: true, coarsen_rel: 0.1}}
   cmc_prof:
     kind: pk_cmc
     ratio: mlp
@@ -78,12 +81,14 @@ methods:
     grid_cl: &gcl [0.0, 0.4, 0.8, 1.2, 1.6]
     grid_v: &gv [0.2, 0.6, 1.0, 1.4, 1.8]
     err_from: npmle_prof
+    model: *cm
+    settings: {<<: *cs, n_sweeps_warm: 80, step_burn_warm: 20, avg_last_warm: 40, n_sweeps_final: 120, avg_last_final: 60}
   cmc_exact_allo: {kind: pk_cmc, ratio: exact, beta: fixed, beta_fixed: [0.75, 1.0], err_from: npmle_prof}
   npmle_allo: {kind: pk_npmle, beta: fixed, beta_fixed: [0.75, 1.0], estimate_err: true, n_grid: 4000, n_new: 3000, n_rounds: 8}
   npmle_prof: {kind: pk_npmle, beta: profile, grid_cl: *gcl, grid_v: *gv, estimate_err: true, n_grid: 4000, n_new: 3000,
                n_rounds: 8, maxfev: 80}
   nlme_saem: {kind: pk_nlmixr2, est: saem}
-  # tuning round (beta fixed): the first CMC runs drifted (noisy ratios from 32 data rows against 8000
+  # tuning round (beta fixed; run on pk_sparse_n32, pk_sparse_n100, pk_warfarin; no longer in the example lists): the first CMC runs drifted (noisy ratios from 32 data rows against 8000
   # simulations). Variants: stochastic approximation (SA: step (burn / sweep)^0.7 after burn-in, last
   # sweeps pooled), class balance, residual features (observations minus a reference curve), coarsening
   v_sa: {kind: pk_cmc, ratio: mlp, beta: fixed, err_from: npmle_prof, settings: &sa {n_sweeps: 200, step_decay: 0.7, step_burn: 50, avg_last: 100}}

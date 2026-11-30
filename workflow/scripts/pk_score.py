@@ -7,6 +7,8 @@ Metrics:
                log(ka, CL, V, tlag) over the data's weights (beta and eta together), each coordinate
                divided by the true population's sd (synthetic data only)
   ed_eta       the same for eta (parameters at 70 kg)
+  ed_theta_clv the same as ed_theta for (log CL, log V) only (ka and tlag are weakly identified when most
+               individuals are sampled from 24 h on)
   beta_hat     allometric exponents (CL, V); beta_err = beta_hat - beta_true
   energy_score mean energy score of the fitted predictive distribution at each individual's design
                (cmc.pk.energy_score; lower is better); es_truth: the true population's
@@ -86,6 +88,7 @@ if len(truth):
     sc_t = th_true.std(0)
     final.update(ed_theta=energy_distance(th_fit, th_true, scale=sc_t, rng=rng),
                  ed_eta=energy_distance(draws, truth, scale=truth.std(0), rng=rng),
+                 ed_theta_clv=energy_distance(th_fit[:, 1:3], th_true[:, 1:3], scale=sc_t[1:3], rng=rng),
                  beta_true=beta_true.tolist(), beta_err=(np.asarray(beta_hat) - beta_true).tolist(),
                  pop_true=summary(truth),
                  es_truth=energy_score(true_model, truth, des, np.random.default_rng(10_000 * a.seed + 3), R=100))
