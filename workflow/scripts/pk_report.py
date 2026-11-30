@@ -65,8 +65,9 @@ lines += ["## Synthetic data (truth beta = (0.75, 1.0)); per seed values separat
           "theta ED: energy distance of individual log(ka, CL, V, tlag) over the data's weights (scaled by the "
           "true sd); dES: energy score minus the true population's (data level, lower is better; 0 = truth); "
           "VPC err: mean |asinh| gap of the 10/50/90% concentration quantiles in time bins.", "",
-          "| example | method | theta ED | eta ED | beta_CL | beta_V | dES | VPC err | VPC cover | min |",
-          "|---|---|---|---|---|---|---|---|---|---|"]
+          "CL,V ED: the same for (log CL, log V) only. v_*: tuning-round CMC variants (beta fixed).", "",
+          "| example | method | theta ED | CL,V ED | eta ED | beta_CL | beta_V | dES | VPC err | VPC cover | min |",
+          "|---|---|---|---|---|---|---|---|---|---|---|"]
 for ex in sim_ex:
     F = load(ex)
     for m in ORDER:
@@ -78,25 +79,28 @@ for ex in sim_ex:
         bv = " / ".join(fmt(x["beta_hat"][1], 2) for x in S)
         des = " / ".join(fmt(x["energy_score"] - x["es_truth"], 4) for x in S)
         mins = " / ".join(fmt(x["seconds"] / 60, 1) for x in S)
-        lines.append(f"| {ex} | {LAB[m]} | {j('ed_theta')} | {j('ed_eta')} | {bc} | {bv} | {des} | "
+        lines.append(f"| {ex} | {LAB[m]} | {j('ed_theta')} | {j('ed_theta_clv')} | {j('ed_eta')} | {bc} | {bv} | {des} | "
                      f"{j('vpc_err')} | {j('vpc_cover', 2)} | {mins} |")
 lines.append("")
 
 # compact table: means over seeds
-lines += ["### Means over seeds", "", "| example | " + " | ".join(LAB[m] for m in ORDER) + " |",
-          "|---|" + "---|" * len(ORDER)]
-for key, name in [("ed_theta", "theta ED")]:
+MAIN = [m for m in ORDER if not m.startswith("v_")]
+for key, name in [("ed_theta", "theta ED"), ("ed_theta_clv", "CL,V ED"), ("dES", "dES")]:
+    lines += [f"### {name}, mean over seeds", "", "| example | " + " | ".join(LAB[m] for m in MAIN) + " |",
+              "|---|" + "---|" * len(MAIN)]
     for ex in sim_ex:
         F = load(ex)
-        row = [fmt(np.mean([F[m][s]["final"][key] for s in F[m]])) if m in F else "" for m in ORDER]
+        val = (lambda f: f["energy_score"] - f["es_truth"]) if key == "dES" else (lambda f: f.get(key, np.nan))
+        row = [fmt(np.mean([val(F[m][s]["final"]) for s in F[m]]), 4 if key == "dES" else 3) if m in F else ""
+               for m in MAIN]
         lines.append(f"| {ex} | " + " | ".join(row) + " |")
-lines.append("")
-lines += ["| example (beta_CL, beta_V; mean over seeds) | " + " | ".join(LAB[m] for m in ORDER) + " |",
-          "|---|" + "---|" * len(ORDER)]
+    lines.append("")
+lines += ["### beta-hat (CL, V), mean over seeds", "", "| example | " + " | ".join(LAB[m] for m in MAIN) + " |",
+          "|---|" + "---|" * len(MAIN)]
 for ex in sim_ex:
     F = load(ex)
     row = []
-    for m in ORDER:
+    for m in MAIN:
         if m in F:
             b = np.mean([F[m][s]["final"]["beta_hat"] for s in F[m]], axis=0)
             row.append(f"({b[0]:.2f}, {b[1]:.2f})")
