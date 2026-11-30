@@ -18,6 +18,7 @@ rule all_diagnostics:
         "results_tfdiag/figures/tf_fit_vs_data.png",
         "results_stability/report/stability.md",
         "results_misspec/report/report.md",
+        "results_pk/report/report.md",
 
 
 # per round: data ED per sweep and its swing, theta ED, ESS after reweighting, clipped fraction
@@ -91,3 +92,17 @@ rule misspec_report:
     shell:
         "PYTHONPATH=. python workflow/scripts/misspec_report.py --res results_misspec --config {input.cfg} "
         "--out results_misspec/report"
+
+
+# population PK with per-individual designs (config/pk.yaml, branch feat-pk, notes/pk.md): tables, VPCs,
+# beta profiles, population marginals and CMC traces from the scored fits in results_pk
+rule pk_report:
+    input:
+        code=["cmc/pk.py", "workflow/scripts/pk_report.py"],
+        cfg="config/pk.yaml",
+    output:
+        "results_pk/report/report.md",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/pk_report.py --res results_pk --config {input.cfg} --out results_pk/report"
