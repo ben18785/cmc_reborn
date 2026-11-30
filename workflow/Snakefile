@@ -295,6 +295,26 @@ rule fit:
         "--data {input.data} --out-json {output.json} --out-npz {output.npz} {params.ext}"
 
 
+# goodness-of-fit test of a CMC fit (cmc/gof.py, config's top-level `gof:` block): classifier two-sample
+# statistic with a parametric-bootstrap null. Runs after the fit in the same Actions job when the config
+# has a `gof:` block (experiments.yml). The fit's particles (`save_particles: true`) are read alongside it.
+rule gof:
+    input:
+        data=RES + "/data/{example}_seed{seed}.npz",
+        fit=RES + "/fits/{example}/{method}_seed{seed}.json",
+        npz=RES + "/fits/{example}/{method}_seed{seed}.npz",
+        code=CODE + ["cmc/gof.py", "workflow/scripts/gof.py"],
+    output:
+        RES + "/gof/{example}/{method}_seed{seed}.json",
+    params:
+        cfg=CFG,
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/gof.py --example {wildcards.example} --method {wildcards.method} "
+        "--seed {wildcards.seed} --config {params.cfg} --data {input.data} --fit {input.fit} --out-json {output}"
+
+
 rule summarise:
     input:
         fits=FITS,

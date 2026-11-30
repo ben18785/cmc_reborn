@@ -1,0 +1,28 @@
+# Plumbing check of the goodness-of-fit pipeline (config/gof.yaml) at tiny sizes; results not reported.
+results: results_gof_smoke
+seeds: [1]
+gof: {B: 3, refit_sweeps: 2, sim_mult: 2, n_folds: 3, workers: 2}
+examples:
+  gene:
+    model: {capture: 0.3}
+    n_cells: 300
+    holdout: [3, 6]
+    n_sweeps: 3
+  bd_ssa_tracked:
+    kind: bd_ssa
+    model: {design: tracked}
+    n_cells: 300
+    holdout: []
+    n_sweeps: 3
+  tf_egfp:
+    kind: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 3
+methods:
+  iter_mlp: {kind: iterate, ratio: mlp}
+bayes: {}
+settings: {n_particles: 3000, n_reps: 2, n_fit: 2000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 5000, n_truth: 2000, n_pop: 500, rejuv: always, boot_workers: 2, save_particles: true}

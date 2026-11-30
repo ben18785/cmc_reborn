@@ -120,9 +120,12 @@ jobs:
           cp workflow/envs/pepsdi/Manifest.toml pepsdi-Manifest.toml
       - name: results directory (a config may set `results:`)
         run: echo "RES=$(python -c "import yaml; print(yaml.safe_load(open('${{ inputs.config }}')).get('results', 'results'))")" >> "$GITHUB_ENV"
+      - name: target (the fit; its goodness-of-fit test instead when the config has a `gof:` block)
+        run: |
+          echo "TARGET=$(python -c "import yaml; c = yaml.safe_load(open('${{ inputs.config }}')); print('gof' if c.get('gof') else 'fits')")/${{ matrix.example }}/${{ matrix.method }}_seed${{ matrix.seed }}.json" >> "$GITHUB_ENV"
       - name: fit
         run: |
-          snakemake $RES/fits/${{ matrix.example }}/${{ matrix.method }}_seed${{ matrix.seed }}.json \
+          snakemake $RES/$TARGET \
             --cores 2 --configfile ${{ inputs.config }} --config config_file=${{ inputs.config }} results=$RES \
             arruda_python=${ARRUDA_PY:-python} nlmixr_rscript=${NLMIXR_RSCRIPT:-Rscript} pmcore_cargo=${PMCORE_CARGO:-cargo}
       - uses: actions/upload-artifact@v4
@@ -130,6 +133,7 @@ jobs:
           name: fit-${{ matrix.name }}
           path: |
             ${{ env.RES }}/fits/${{ matrix.example }}/${{ matrix.method }}_seed${{ matrix.seed }}.*
+            ${{ env.RES }}/gof/${{ matrix.example }}/${{ matrix.method }}_seed${{ matrix.seed }}.json
             ${{ env.RES }}/data/${{ matrix.example }}_seed${{ matrix.seed }}.npz
             ${{ env.RES }}/external/*/${{ matrix.example }}/${{ matrix.method }}_seed${{ matrix.seed }}.*
             arruda-freeze.txt

@@ -196,4 +196,9 @@ pop_draws = res.get("pop_draws")
 if pop_draws is None:
     pop_draws = resample(theta, logw, st["n_pop"], rng)[None].astype(np.float32)
 extra_npz = {f"cell_score{j}": v for j, v in res.get("cell_score", {}).items()}
+if st.get("save_particles") and meth["kind"] == "iterate":
+    # the final particles (model parametrisation, equal weights) for a goodness-of-fit test (rule gof);
+    # a separate file, so the committed fit npz stays small
+    np.savez_compressed(a.out_npz[:-4] + "_particles.npz",
+                        theta=resample(res["theta"], res["logw"], len(res["theta"]), np.random.default_rng(a.seed)))
 np.savez_compressed(a.out_npz, draws=resample(theta, logw, 1000, rng), pop_draws=pop_draws, **extra_npz)
