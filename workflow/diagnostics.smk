@@ -18,6 +18,7 @@ rule all_diagnostics:
         "results_tfdiag/figures/tf_fit_vs_data.png",
         "results_stability/report/stability.md",
         "results_misspec/report/report.md",
+        "results_gof/report/gof.md",
 
 
 # per round: data ED per sweep and its swing, theta ED, ESS after reweighting, clipped fraction
@@ -84,6 +85,7 @@ rule misspec_report:
         cfg="config/misspec.yaml",
     output:
         "results_misspec/report/report.md",
+        "results_gof/report/gof.md",
         "results_misspec/report/traces.png",
         "results_misspec/report/fit_vs_data.png",
     conda:
@@ -91,3 +93,18 @@ rule misspec_report:
     shell:
         "PYTHONPATH=. python workflow/scripts/misspec_report.py --res results_misspec --config {input.cfg} "
         "--out results_misspec/report"
+
+
+# goodness-of-fit test (config/gof.yaml, branch feat-gof): observed statistic against its bootstrap nulls
+rule gof_report:
+    input:
+        code=["workflow/scripts/gof_report.py"],
+        cfg="config/gof.yaml",
+    output:
+        "results_gof/report/gof.md",
+        "results_gof/report/gof_auc.png",
+        "results_gof/report/gof_ess.png",
+    conda:
+        ENV
+    shell:
+        "python workflow/scripts/gof_report.py --res results_gof --config {input.cfg} --out results_gof/report"
