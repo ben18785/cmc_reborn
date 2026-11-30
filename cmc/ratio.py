@@ -12,6 +12,12 @@ VineJointRatio  baseline for the joint one-step CMC: target = product of block
                 KDEs (independence across snapshots), pushforward = vine copula
                 KDE over all fitted output dimensions (kdevine equivalent).
 
+EnsembleRatio   K classifiers (different seeds: initialisation, early-stopping split
+                and minibatch order); log r = average of their log ratios.
+relative_log_ratio  the alpha-relative (bounded) ratio of Yamada et al. (2011, 2013),
+                r_a = p / (a p + (1 - a) q) = r / (a r + 1 - a) <= 1 / a, from any
+                estimate of log r (see cmc.infer.Settings.ratio_alpha for the target).
+
 Counts (model.discrete) are dequantised for KDEs: q -> log1p(q + U(0,1)).
 Adding the same U(0,1) jitter to both samples leaves the ratio of the pmfs
 unchanged, and log1p is a bijection, so the ratio is preserved. Classifiers
@@ -30,6 +36,20 @@ def _features(q, discrete, rng=None, dequantise=False):
     if dequantise:
         q = q + rng.uniform(size=q.shape)
     return np.log1p(q)
+
+
+def relative_log_ratio(lr, alpha):
+    """log of the alpha-relative density ratio r_a = r / (alpha r + 1 - alpha), r = exp(lr) = p / q.
+
+    r_a = p / (alpha p + (1 - alpha) q): the ratio of the target to a mixture of target and pushforward
+    (Yamada et al. 2011, 2013). It is bounded above by 1 / alpha, increasing in r, equal to 1 exactly
+    when r = 1, and r_a ~ r / (1 - alpha) as r -> 0. alpha = 0 returns `lr` unchanged (the same array)."""
+    if alpha == 0:
+        return lr
+    if not 0 < alpha < 1:
+        raise ValueError(f"ratio_alpha must be in [0, 1), got {alpha}")
+    lr = np.asarray(lr, float)
+    return lr - np.logaddexp(np.log(alpha) + lr, np.log1p(-alpha))
 
 
 class KdeRatio:
@@ -60,8 +80,13 @@ class ClassifierRatio:
     """kind: 'logistic2' (logistic regression on quadratic features; exact for
     Gaussian blocks) or 'mlp' (two hidden layers, early stopping)."""
 
-    def __init__(self, kind="mlp", discrete=False, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0):
+    def __init__(self, kind="mlp", discrete=False, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0,
+                 warm_start=False):
         self.kind, self.discrete, self.seed = kind, discrete, seed
+        # warm_start (mlp only): a refit starts from the weights of the previous fit instead of a fresh
+        # random initialisation. The input scaler is fitted once, on the (fixed) data of the first fit, and
+        # then frozen so that the weights keep their meaning; early stopping restarts at every refit.
+        self.warm_start = warm_start
         self.hidden, self.alpha = hidden, alpha
         # coarsen > 0: matching up to a tolerance. Every sample the classifier sees (data, simulations,
         # evaluation points) gets fresh Gaussian noise with sd coarsen x the data's sd of that feature
@@ -105,6 +130,7 @@ class ClassifierRatio:
                     n_iter_no_change=10,
                     max_iter=300,
                     random_state=self.seed,
+                    warm_start=self.warm_start,
                 ),
             )
         raise ValueError(self.kind)
@@ -118,6 +144,11 @@ class ClassifierRatio:
         x1, x0 = self._blur(x1), self._blur(x0)
         X = np.vstack([x1, x0])
         y = np.r_[np.ones(len(x1)), np.zeros(len(x0))]
+        if self.warm_start and self.kind == "mlp":
+            if not hasattr(self, "clf"):  # first fit: scaler from the data only, frozen from now on
+                pipe = self._make()
+                self.clf = _Scaled(pipe.steps[0][1].fit(x1), pipe.steps[-1][1])
+            return self._warm_fit(X, y, len(x1), len(x0), weight)
         clf = self._make()
         kw = {}
         if weight is not None:
@@ -129,11 +160,61 @@ class ClassifierRatio:
         self.offset = np.log(len(x0) / len(x1))
         return self
 
+    def _warm_fit(self, X, y, n1, n0, weight):
+        """warm start: continue training the previous network on the new samples. sklearn keeps the
+        early-stopping state (best validation score, its weights, no-improvement count) across warm
+        fits; left alone, a refit whose validation score never beats the previous fit's best (on other
+        data) stops after n_iter_no_change epochs and restores the previous fit's weights. Reset it."""
+        scaler, mlp = self.clf.scaler, self.clf.mlp
+        if hasattr(mlp, "coefs_"):
+            mlp.best_validation_score_ = -np.inf
+            mlp._no_improvement_count = 0
+            mlp.validation_scores_ = []
+            mlp.loss_curve_ = []
+            mlp._best_coefs = [c.copy() for c in mlp.coefs_]
+            mlp._best_intercepts = [c.copy() for c in mlp.intercepts_]
+        sw = None
+        if weight is not None:
+            w = np.asarray(weight, float)
+            sw = np.r_[w * len(w) / w.sum(), np.ones(n0)]
+        mlp.fit(scaler.transform(X), y, sample_weight=sw)
+        self.offset = np.log(n0 / n1)
+        return self
+
     def log_ratio(self, q):
         x = self._blur(_features(q, self.discrete))
         p = self.clf.predict_proba(x)[:, 1]
         p = np.clip(p, 1e-12, 1 - 1e-12)
         return np.log(p) - np.log1p(-p) + self.offset
+
+
+class _Scaled:
+    """warm-start classifier: a frozen StandardScaler (fitted on the data once) and an MLPClassifier"""
+
+    def __init__(self, scaler, mlp):
+        self.scaler, self.mlp = scaler, mlp
+
+    def predict_proba(self, x):
+        return self.mlp.predict_proba(self.scaler.transform(x))
+
+
+class EnsembleRatio:
+    """K classifier ratio estimators with seeds seed + k * 7919 (different initialisation, early-
+    stopping validation split and minibatch order), all fitted to the same two samples; log_ratio is
+    the average of their log ratios (geometric mean of the ratios). Reduces the fit-to-fit
+    (optimisation) variance of the estimate, not its bias; K times the training cost."""
+
+    def __init__(self, k, **kw):
+        seed = kw.pop("seed", 0)
+        self.members = [ClassifierRatio(seed=(seed + 7919 * i) % (1 << 31), **kw) for i in range(k)]
+
+    def fit(self, data, sim, weight=None):
+        for m in self.members:
+            m.fit(data, sim, weight=weight)
+        return self
+
+    def log_ratio(self, q):
+        return np.mean([m.log_ratio(q) for m in self.members], axis=0)
 
 
 class VineJointRatio:
@@ -166,9 +247,14 @@ class VineJointRatio:
         return lt - lp
 
 
-def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0):
+def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0, warm_start=False,
+               n_ensemble=1):
     if kind == "kde":
         return KdeRatio(discrete=discrete, rng=rng)
     if kind in ("logistic2", "logistic_bins", "mlp"):
-        return ClassifierRatio(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha, coarsen=coarsen)
+        kw = dict(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha, coarsen=coarsen,
+                  warm_start=warm_start)
+        if n_ensemble > 1:
+            return EnsembleRatio(n_ensemble, **kw)
+        return ClassifierRatio(**kw)
     raise ValueError(kind)

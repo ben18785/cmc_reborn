@@ -17,6 +17,26 @@ iterate_blocks
     independent simulations. Blocks are visited in a random order each sweep.
     With a deterministic map and one block, one update is exactly CMC.
 
+Bounded ratio (Settings.ratio_alpha = a > 0)
+    The multiplier uses r_a = p / (a p + (1 - a) q_w) = r / (a r + 1 - a) in place of r = p / q_w
+    (p: the data's density, q_w: the current pushforward; from the classifier's odds r). The update
+        w_i <- w_i E[r_a(q) | theta_i] / sum_k w_k E[r_a(q) | theta_k]
+    is exactly the EM algorithm for the mixture  a p + (1 - a) sum_i w_i k_i  with the first
+    component (the data's own density) held fixed at weight a: E-step responsibilities
+    (1 - a) w_i k_i(y) / (a p(y) + (1 - a) q_w(y)), M-step averaging them over the data and
+    renormalising over the free components. Its fixed points (in the large-particle limit) are
+    therefore the maximisers over populations G of
+        L_a(G) = E_p log(a p + (1 - a) q_G)  <=>  minimise KL(p || a p + (1 - a) q_G),
+    a concave problem in G (the KKT conditions are E[r_a | theta] = const on the support of G and
+    <= const off it), each iteration increases L_a. a -> 0 gives E_p log q_G: the NPMLE. If the model
+    is correct (some G* with q_G* = p), r = 1 => r_a = 1, so G* is a fixed point and the global
+    maximiser for every a (KL = 0 iff q_G = p): the target is unchanged. If it is wrong, the target is
+    the population whose pushforward best covers the data after a fraction a of the data has been
+    "explained by itself": cells far outside the model's reach (p >> q) contribute at most 1/a to the
+    multiplier instead of p/q, so they cannot pull the population as hard; misfit there is
+    tolerated, like a robust (bounded-influence) likelihood or a contamination model. The bound
+    1/a replaces clipping (set clip large); the multiplier is not bounded below (r_a ~ r/(1-a)).
+
 one_step_joint
     The original CMC (or, with noise=True, the augmented update of Butler et
     al. 2020): one importance reweighting of prior draws by
@@ -30,7 +50,7 @@ from dataclasses import asdict, dataclass
 import numpy as np
 from scipy.special import logsumexp
 
-from .ratio import VineJointRatio, make_ratio
+from .ratio import VineJointRatio, make_ratio, relative_log_ratio
 
 
 @dataclass
@@ -63,6 +83,11 @@ class Settings:
                           # (matching up to a tolerance; the target becomes the NPMLE of the coarsened model)
     coarsen_rel: float = 0.0  # > 0: the same, inside the classifier, with sd coarsen_rel x the data's sd of
                               # each feature (dimensionless; see ratio.ClassifierRatio)
+    ratio_alpha: float = 0.0  # > 0: the alpha-relative (bounded) ratio r_a = r / (alpha r + 1 - alpha) <= 1/alpha
+                              # replaces r in the multiplier (Yamada et al. 2011, 2013). 0: plain EM. The
+                              # target changes; see the module docstring ("Bounded ratio")
+    warm_start: bool = False  # mlp: each refit of block j's classifier starts from its previous weights
+    n_ensemble: int = 1  # > 1: average the log ratios of this many classifiers (different seeds)
 
     def to_dict(self):
         return asdict(self)
@@ -161,18 +186,20 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
         step = s.step if sweep < s.step_frac * s.n_sweeps else 1.0
         if s.step_decay > 0 and sweep >= s.step_burn:
             step = s.step * (s.step_burn / (sweep + 1)) ** s.step_decay
-        ess_pre, frac_clip, cq = [], [], []
+        ess_pre, frac_clip, frac_ext, cq = [], [], [], []
         for j in rng.permutation(fit_blocks):
             cols = model.blocks[j]
             if s.ratio == "exact":
                 mult, score_c = exact_log_mult(model, theta, logw, cols, data[j],
                                                None if data_weights is None else data_weights[j])
                 frac_clip.append(0.0)
+                frac_ext.append(0.0)
             else:
                 est = targets.get(j)
-                if est is None or s.ratio != "kde":
+                if est is None or (s.ratio != "kde" and not s.warm_start):
                     est = make_ratio(s.ratio, model.discrete, rng, seed=int(rng.integers(1 << 31)),
-                                     hidden=tuple(s.hidden), alpha=s.alpha, coarsen=s.coarsen_rel)
+                                     hidden=tuple(s.hidden), alpha=s.alpha, coarsen=s.coarsen_rel,
+                                     warm_start=s.warm_start, n_ensemble=s.n_ensemble)
                     targets[j] = est
                 idx = systematic_resample(logw, s.n_fit, rng)
                 q_train = model.observe_cols(lat[idx], cols, rng) if s.noise else lat[idx][:, cols]
@@ -186,7 +213,9 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
                 q_eval = model.observe_cols(lat_rep, cols, rng) if s.noise else lat_rep[:, cols]
                 if s.noise and model.stochastic_sim:  # every noise draw is a full simulation
                     n_solves += len(idx) + len(lat_rep)
-                lr_raw = est.log_ratio(f(q_eval))
+                lr_est = est.log_ratio(f(q_eval))
+                frac_ext.append(float(np.mean(np.abs(lr_est) >= 8.0)))  # extreme estimated ratios
+                lr_raw = relative_log_ratio(lr_est, s.ratio_alpha)
                 frac_clip.append(float(np.mean(np.abs(lr_raw) >= s.clip)))
                 lr = np.clip(lr_raw, -s.clip, s.clip).reshape(N, reps)
                 mult = logsumexp(lr, axis=1) - np.log(reps)
@@ -209,6 +238,7 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
         rec = dict(sweep=sweep + 1, mean=m.tolist(), sd=np.sqrt(np.diag(C)).tolist(),
                    ess=float(ess(logw)), n_rejuv=n_rejuv, n_solves=n_solves, seconds=time.time() - t0,
                    ess_pre_min=float(min(ess_pre)), frac_clip=float(np.mean(frac_clip)),
+                   frac_ext=float(np.mean(frac_ext)),
                    cell_score_q=np.mean(cq, axis=0).tolist())
         if callback is not None:
             rec.update(callback(theta, logw, rng))

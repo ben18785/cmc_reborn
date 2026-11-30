@@ -1,0 +1,109 @@
+# Bounded (alpha-relative) density ratio and classifier variance (branch feat-ratio; notes/ratio.md).
+# Item 2: the multiplier uses r_a = r / (a r + 1 - a) <= 1/a (Settings.ratio_alpha; Yamada et al.
+#   2011/2013) with no clipping (clip 1e9), a = 0.05, 0.1, 0.2, alone (raXX, the example's sweeps) and
+#   with stochastic approximation and no coarsening (sa_raXX), against plain CMC (iter_mlp) and the
+#   current fallback SA + relative coarsening c = 0.1 (sa_rc10). SA schedules as before: transfection as
+#   iter_mlp_sa_rc10 in config/tfdiag7.yaml (300 sweeps, burn 30, last 100 pooled); misspecified examples
+#   as sa_rc10_* in config/misspec.yaml (the usual sweeps as burn-in, then as many SA sweeps, pooled).
+# Item 3: warm-started classifier (iter_mlp_warm) and an ensemble of 5 classifiers (iter_mlp_ens5) on
+#   the swinging well-specified twin tf_sim, on real eGFP, and as no-harm checks on linear and
+#   growth_snapshot (v3).
+# Data: the examples' blocks are those of config/v3.yaml, config/tfdiag.yaml and config/misspec.yaml.
+results: results_ratio
+seeds: [1, 2, 3]
+examples:
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: &tf_all [iter_mlp, ra05, ra10, ra20, sa_rc10, sa_ra05, sa_ra10, sa_ra20, iter_mlp_warm, iter_mlp_ens5]
+  tf_egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods: *tf_all
+  tf_d2egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods: [iter_mlp, ra05, ra10, ra20, sa_rc10, sa_ra05, sa_ra10, sa_ra20]
+  growth_d005:
+    kind: growth
+    experiment: misspec
+    model: {noise_sd: 0.1, design: tracked}
+    generator: {kind: growth_depletion, model: {noise_sd: 0.1, design: tracked, delta: 0.005}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    methods: [iter_mlp, ra05, ra10, ra20, sa_rc10_growth, sa_ra05_growth, sa_ra10_growth, sa_ra20_growth]
+  bd_b4:
+    kind: bd_ssa
+    experiment: misspec
+    model: {design: tracked}
+    generator: {kind: bd_burst, model: {design: tracked, burst: 4}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings: {n_particles: 20000, n_fit: 16000, n_reps: 2}
+    methods: [iter_mlp, ra05, ra10, ra20, sa_rc10_bd, sa_ra05_bd, sa_ra10_bd, sa_ra20_bd]
+  linear:
+    model: {p: 5, n_blocks: 24, d: 2, sigma: 0.5}
+    n_cells: 2000
+    holdout: [5, 11, 17, 23]
+    n_sweeps: 40
+    methods: [iter_mlp, iter_mlp_warm, iter_mlp_ens5]
+  growth_snapshot:
+    kind: growth
+    model: {noise_sd: 0.1, design: snapshot}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_mlp, iter_mlp_warm, iter_mlp_ens5]
+methods:
+  iter_mlp: {kind: iterate, ratio: mlp}
+  ra05: {kind: iterate, ratio: mlp, settings: {ratio_alpha: 0.05, clip: 1.0e9}}
+  ra10: {kind: iterate, ratio: mlp, settings: {ratio_alpha: 0.1, clip: 1.0e9}}
+  ra20: {kind: iterate, ratio: mlp, settings: {ratio_alpha: 0.2, clip: 1.0e9}}
+  iter_mlp_warm: {kind: iterate, ratio: mlp, settings: {warm_start: true}}
+  iter_mlp_ens5: {kind: iterate, ratio: mlp, settings: {n_ensemble: 5}}
+  # transfection SA schedule (config/tfdiag7.yaml)
+  sa_rc10:
+    {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, coarsen_rel: 0.1}}
+  sa_ra05:
+    {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, ratio_alpha: 0.05, clip: 1.0e9}}
+  sa_ra10:
+    {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, ratio_alpha: 0.1, clip: 1.0e9}}
+  sa_ra20:
+    {kind: iterate, ratio: mlp, n_sweeps: 300, settings: {step_decay: 0.7, step_burn: 30, avg_last: 100, ratio_alpha: 0.2, clip: 1.0e9}}
+  # misspecified growth (config/misspec.yaml): 120 burn-in sweeps, then 120 SA sweeps pooled
+  sa_rc10_growth:
+    {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, coarsen_rel: 0.1}}
+  sa_ra05_growth:
+    {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, ratio_alpha: 0.05, clip: 1.0e9}}
+  sa_ra10_growth:
+    {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, ratio_alpha: 0.1, clip: 1.0e9}}
+  sa_ra20_growth:
+    {kind: iterate, ratio: mlp, n_sweeps: 240, settings: {step_decay: 0.7, step_burn: 120, avg_last: 120, ratio_alpha: 0.2, clip: 1.0e9}}
+  # misspecified birth-death (config/misspec.yaml): 160 burn-in sweeps, then 160 SA sweeps pooled
+  sa_rc10_bd:
+    {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, coarsen_rel: 0.1}}
+  sa_ra05_bd:
+    {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, ratio_alpha: 0.05, clip: 1.0e9}}
+  sa_ra10_bd:
+    {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, ratio_alpha: 0.1, clip: 1.0e9}}
+  sa_ra20_bd:
+    {kind: iterate, ratio: mlp, n_sweeps: 320, settings: {step_decay: 0.7, step_burn: 160, avg_last: 160, ratio_alpha: 0.2, clip: 1.0e9}}
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}

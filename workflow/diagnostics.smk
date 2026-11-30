@@ -18,6 +18,7 @@ rule all_diagnostics:
         "results_tfdiag/figures/tf_fit_vs_data.png",
         "results_stability/report/stability.md",
         "results_misspec/report/report.md",
+        "results_ratio/report/report.md",
 
 
 # per round: data ED per sweep and its swing, theta ED, ESS after reweighting, clipped fraction
@@ -91,3 +92,18 @@ rule misspec_report:
     shell:
         "PYTHONPATH=. python workflow/scripts/misspec_report.py --res results_misspec --config {input.cfg} "
         "--out results_misspec/report"
+
+
+# bounded (alpha-relative) ratio, warm start and ensemble (config/ratio.yaml, branch feat-ratio; notes/ratio.md)
+rule ratio_report:
+    input:
+        code=CODE + ["workflow/scripts/ratio_report.py"],
+        cfg="config/ratio.yaml",
+    output:
+        "results_ratio/report/report.md",
+        "results_ratio/report/traces_alpha.png",
+        "results_ratio/report/traces_var.png",
+    conda:
+        ENV
+    shell:
+        "python workflow/scripts/ratio_report.py --res results_ratio --config {input.cfg} --out results_ratio/report"

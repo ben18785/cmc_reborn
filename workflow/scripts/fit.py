@@ -89,7 +89,8 @@ common = dict(n_reps=st["n_reps"], n_fit=st["n_fit"], ess_frac=st["ess_frac"], s
               step_decay=float(st.get("step_decay", 0.0)), step_burn=int(st.get("step_burn", 30)),
               hidden=tuple(st.get("hidden", (64, 64))), alpha=float(st.get("alpha", 1e-3)),
               coarsen=float(st.get("coarsen", 0.0)), jitter_step=bool(st.get("jitter_step", False)),
-              coarsen_rel=float(st.get("coarsen_rel", 0.0)))
+              coarsen_rel=float(st.get("coarsen_rel", 0.0)), ratio_alpha=float(st.get("ratio_alpha", 0.0)),
+              warm_start=bool(st.get("warm_start", False)), n_ensemble=int(st.get("n_ensemble", 1)))
 if meth["kind"] == "one_step":
     s = Settings(ratio="vine", n_particles=st["one_step_particles"], n_sweeps=1,
                  noise=meth["noise"], **common)
