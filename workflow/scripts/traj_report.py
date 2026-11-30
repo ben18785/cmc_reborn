@@ -88,7 +88,7 @@ def stats(r):
     ess = np.median([x["ess_pre_min"] / N for x in h2])
     clip = np.median([x["frac_clip"] for x in h2])
     flag = (np.std(v) > 0.85) or (ess < 0.3) or (clip > 0.01)
-    return np.std(v), ess, clip, flag, h
+    return np.std(v), ess, clip, flag, h, float(np.exp(np.median(v)))
 
 
 def setup(e):
@@ -121,11 +121,11 @@ for f in sorted(glob.glob(os.path.join(a.res, "fits", "*", "*_seed*.json"))):
     runs[(r["example"], r["method"])].append(r)
 
 out += ["## CMC with each feature map", "",
-        "Final data ED, stability statistics (second half of the sweeps) and the spread summary of the "
+        "Final data ED, median data ED over the second half of the sweeps, stability statistics (second half of the sweeps) and the spread summary of the "
         "fitted population (spread: Fano factor of X1 for birth-death, sd of log P at dose 10 for growth, "
         "sd across cells for transfection; averaged over times) against the data's. Ranges over seeds.", "",
-        "| example | method | seeds | final data ED | floor | sd log ED | ESS fraction | clipped | flag | spread fit | spread data |",
-        "|" + "---|" * 11]
+        "| example | method | seeds | final data ED | median data ED (2nd half) | floor | sd log ED | ESS fraction | clipped | flag | spread fit | spread data |",
+        "|" + "---|" * 12]
 sims = {}  # (e, m, seed) -> simulated block of the fitted population
 for e in examples:
     model, blk, t, sumf, sim = setup(e)
@@ -145,11 +145,11 @@ for e in examples:
             sp_dat.append(float(np.mean(sumf[1][1](y))))
         st = [stats(r) for r in rs]
         if m == "npmle" or all(s is None for s in st):
-            out.append(f"| {e} | {LABEL[m]} | {len(rs)} | {rng_(fin)} | {rng_(floor)} | -- | -- | -- | -- | "
+            out.append(f"| {e} | {LABEL[m]} | {len(rs)} | {rng_(fin)} | -- | {rng_(floor)} | -- | -- | -- | -- | "
                        f"{rng_(sp_fit, 2)} | {rng_(sp_dat, 2)} |")
             continue
         st = [s for s in st if s is not None]
-        out.append(f"| {e} | {LABEL[m]} | {len(rs)} | {rng_(fin)} | {rng_(floor)} | {rng_([s[0] for s in st], 2)} | "
+        out.append(f"| {e} | {LABEL[m]} | {len(rs)} | {rng_(fin)} | {rng_([s[5] for s in st])} | {rng_(floor)} | {rng_([s[0] for s in st], 2)} | "
                    f"{rng_([s[1] for s in st])} | {rng_([s[2] for s in st])} | {sum(s[3] for s in st)}/{len(st)} | "
                    f"{rng_(sp_fit, 2)} | {rng_(sp_dat, 2)} |")
 open(os.path.join(a.out, "report.md"), "w").write("\n".join(out) + "\n")
