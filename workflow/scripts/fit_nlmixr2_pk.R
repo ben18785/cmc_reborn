@@ -33,8 +33,9 @@ mod <- function() {
       hi <- k
     }
     z <- (hi - lo) * tau
-    rel <- 1
-    if (z > 1e-8) rel <- (1 - exp(-z)) / z
+    # no if-branch for rel: rxode2 failed on one data set with 'parameter(s) required for solving: rel'.
+    # z = 0 only before the lag (tau = 0, where cp = 0 anyway) or when ka = k exactly
+    rel <- (1 - exp(-z)) / (z + 1e-12)
     cp <- DOSE * ka / v * exp(-lo * tau) * tau * rel
     cp ~ add(add.sd) + prop(prop.sd) + combined2()
   })
