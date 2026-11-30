@@ -325,6 +325,40 @@ those, and its gap is narrow (twins from 0.81, others up to 0.82). Rule adopted 
 flag if sd log ED > 0.85 or ESS fraction < 0.3 or clipped fraction > 0.01. It flags every real-data
 transfection fit and 5/6 twin fits, and no other fit (one tf_sim seed at 0.81 is missed).
 
+### 4.10 Deliberate misspecification (branch `misspec`, `config/misspec.yaml`, run 46310740557)
+Does plain CMC fail whenever the model is wrong, does the flag (4.9) catch it, and does the fallback
+(SA + c = 0.1) help? Data simulated from a slightly changed model, the original model fitted
+(`generator` in make_data.py; `GrowthDepletion`, `BirthDeathBurst` in cmc/models.py):
+growth_tracked with ligand depletion L(t) = L exp(-delta t) (delta 0, 0.005, 0.02) and bd_ssa_tracked
+with transcription bursts of 2 or 4 molecules (burst 1 = control). Reference: the exact-likelihood
+NPMLE of the wrong model. Report `results_misspec/report/` (rule `misspec_report` in
+workflow/diagnostics.smk): report.md, traces.png, fit_vs_data.png. Final data ED (range over 3 seeds):
+
+| example | plain CMC | SA + c=0.1 | NPMLE | floor | flag plain / fallback | ESS fraction plain |
+|---|---|---|---|---|---|---|
+| growth_d0 (control) | 0.016-0.072 | 0.028-0.032 | 0.005-0.010 | 0.005 | 0/3, 0/3 | 0.64-0.67 |
+| growth_d005 | 0.309-0.345 | 0.298-0.312 | 0.278-0.287 | 0.005 | 3/3, 3/3 | 0.033-0.037 |
+| growth_d02 | 3.43-3.70 | 3.47-3.70 | 2.45-2.55 | 0.005 | 3/3, 3/3 | 0.020-0.022 |
+| bd_b1 (control) | 0.025-0.049 | 0.018-0.029 | 0.004-0.014 | 0.004-0.011 | 0/3, 0/3 | 0.81-0.84 |
+| bd_b2 | 0.034-0.092 | 0.018-0.026 | 0.023-0.037 | 0.005-0.010 | 3/3, 0/3 | 0.14-0.25 |
+| bd_b4 | 0.082-0.236 | 0.068-0.088 | 0.118-0.139 | 0.004-0.007 | 3/3, 3/3 | 0.003-0.004 |
+
+Findings. (1) Misspecification collapses the reweighting in general (ESS 0.003-0.25, clipping up to
+22% on growth_d02), and the flag fires on all 12 misspecified plain-CMC fits and on none of the 6
+controls; the ESS/clip criteria do this, not the swing (sd log ED is 0.0-0.14 on misspecified growth,
+lower than the control's 0.6). The flag mostly stays on after the fallback, so it signals "model
+wrong" rather than "run unsettled". (2) The transfection-style sweep-to-sweep swing did not appear:
+misspecified growth runs sit still. (3) The fallback helps clearly on birth-death (bd_b2, bd_b4: stable
+across seeds, mean and Fano factor matched; data ED at or below the NPMLE's, as ED and likelihood
+weight misfit differently), barely on growth_d005, and not on growth_d02. (4) Under gross
+misspecification (growth_d02) both CMC variants end far from the NPMLE (data ED 3.5 against 2.5) and
+put half the data's spread of log P into the population (sd 0.10 against 0.18): with 20% of log ratios
+clipped the multiplier is capped and EM cannot reach the NPMLE. (5) Aside: in the well-specified
+control bd_b1 CMC (both variants) under-fits the cell-to-cell spread (Fano factor of X1 about 12-13
+against 18 in the data and the NPMLE); worth checking in v3 bd_ssa_tracked. The "mild" strengths were
+not mild (NPMLE data ED 0.28 = 50x the floor on growth_d005); a smaller delta (e.g. 0.001) would show
+where the problems start.
+
 ## 5. Corrections to earlier statements
 - Earlier summaries called likelihood-free "evaluations" simulations. They were mostly
   surrogate network passes. Likelihood-free Bayes actually used **fewer** simulations than
