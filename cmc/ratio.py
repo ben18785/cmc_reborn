@@ -212,7 +212,7 @@ class ClassifierRatio:
         Xs = sc.transform(X)
         mlp = MLPClassifier(hidden_layer_sizes=self.hidden, alpha=self.alpha, random_state=self.seed)
         best, best_m, bad = np.inf, None, 0
-        for _ in range(max_iter):
+        for epoch in range(1, max_iter + 1):
             mlp.partial_fit(Xs[~val], y[~val], classes=np.array([0.0, 1.0]))
             p = np.clip(mlp.predict_proba(Xs[val])[:, 1], 1e-12, 1 - 1e-12)
             loss = -np.mean(y[val] * np.log(p) + (1 - y[val]) * np.log1p(-p))
@@ -222,7 +222,7 @@ class ClassifierRatio:
                 bad += 1
                 if bad >= patience:
                     break
-        best_m.n_iter_ = mlp.n_iter_
+        best_m.n_iter_ = epoch  # epochs run (partial_fit resets sklearn's own count)
         best_m.best_val_loss_ = best
         return make_pipeline(sc, best_m)
 
