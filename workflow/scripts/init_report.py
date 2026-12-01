@@ -61,11 +61,11 @@ for e, ex in cfg["examples"].items():
                 if r is None or d is None:
                     continue
                 F = r["final"]
-                t = np.array(F["truth_sd"])
+                t = np.array(F["truth_sd"] if F["truth_sd"] else d["final"]["sd"])  # real data: the default fit's sds
                 k = t > 1e-3
                 q["ed"].append(float(np.mean(F["ed_fit"])))
                 q["fl"].append(F["floor_fit"])
-                q["th"].append(F["ed_theta"])
+                q["th"].append(F.get("ed_theta"))
                 if m != pre + "_default":
                     q["dd"].append(energy_distance(r["pop"][:, k], d["pop"][:, k], scale=t[k]))
                     q["da"].append(energy_distance(r["pop"], d["pop"], scale=pscale))
@@ -90,8 +90,8 @@ for (e, pre, meths), axs in zip(panels, axes):
             continue
         F = r["final"]
         x = np.arange(len(F["mean"])) + (j - len(meths) / 2) * 0.09
-        axs[0].plot(x, (np.array(F["mean"]) - F["truth_mean"]) / np.maximum(F["truth_sd"], 1e-3), "o", ms=4, label=m)
-        axs[1].plot(x, np.array(F["sd"]) / np.maximum(F["truth_sd"], 1e-3), "o", ms=4)
+        axs[0].plot(x, (np.array(F["mean"]) - (F["truth_mean"] or 0.0)) / np.maximum(F["truth_sd"] or 1.0, 1e-3), "o", ms=4, label=m)
+        axs[1].plot(x, np.array(F["sd"]) / np.maximum(F["truth_sd"] or 1.0, 1e-3), "o", ms=4)
     for ax, y0, lab in ((axs[0], 0, "(mean - true) / true sd"), (axs[1], 1, "sd / true sd")):
         ax.axhline(y0, color="k", lw=0.6)
         ax.set_title(f"{e} ({pre})", fontsize=9)

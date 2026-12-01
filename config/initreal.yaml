@@ -1,0 +1,126 @@
+# Sensitivity to the initial distribution on real data (branch stop-loss; notes/init.md): the two ODE transfection
+# data sets, fallback (SA + c = 0.1) with loss stopping + balance, the starts of config/init.yaml (no truth).
+# The seeds share the data, so they differ only in the algorithm's randomness.
+results: results_initreal
+seeds:
+- 1
+- 2
+- 3
+examples:
+  tf_egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - bal_default
+    - bal_rep
+    - bal_narrow
+    - bal_low
+    - bal_high
+    - bal_wide
+  tf_d2egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - bal_default
+    - bal_rep
+    - bal_narrow
+    - bal_low
+    - bal_high
+    - bal_wide
+methods:
+  bal_default:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 300
+    settings:
+      step_decay: 0.7
+      step_burn: 30
+      avg_last: 100
+      coarsen_rel: 0.1
+      stop: loss
+      balance: true
+  bal_rep:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 300
+    settings:
+      step_decay: 0.7
+      step_burn: 30
+      avg_last: 100
+      coarsen_rel: 0.1
+      stop: loss
+      balance: true
+    seed_offset: 1000
+  bal_narrow:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 300
+    settings:
+      step_decay: 0.7
+      step_burn: 30
+      avg_last: 100
+      coarsen_rel: 0.1
+      stop: loss
+      balance: true
+    init: narrow
+  bal_low:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 300
+    settings:
+      step_decay: 0.7
+      step_burn: 30
+      avg_last: 100
+      coarsen_rel: 0.1
+      stop: loss
+      balance: true
+    init: low
+  bal_high:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 300
+    settings:
+      step_decay: 0.7
+      step_burn: 30
+      avg_last: 100
+      coarsen_rel: 0.1
+      stop: loss
+      balance: true
+    init: high
+  bal_wide:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 300
+    settings:
+      step_decay: 0.7
+      step_burn: 30
+      avg_last: 100
+      coarsen_rel: 0.1
+      stop: loss
+      balance: true
+    widen: 1.25
+bayes: {}
+settings:
+  n_particles: 80000
+  n_reps: 4
+  n_fit: 32000
+  ess_frac: 0.5
+  shrink: 0.95
+  clip: 8.0
+  step: 1.0
+  threads: 2
+  one_step_particles: 50000
+  n_truth: 20000
+  n_pop: 1000
+  rejuv: always
+  boot_workers: 4

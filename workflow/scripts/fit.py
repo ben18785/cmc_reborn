@@ -78,11 +78,13 @@ def callback(theta, logw, r):
 
 def _boot_one(args):
     """one Bayesian-bootstrap replicate (module level so worker processes can run it)"""
-    ex_, s_, w_ = args
+    ex_, s_, w_, meth_, init_ = args
     from threadpoolctl import threadpool_limits
     m_ = make_model(ex_.get("kind", a.example), **ex_["model"])
+    if meth_.get("widen"):
+        m_ = m_.widened(float(meth_["widen"]))
     with threadpool_limits(1):
-        return iterate_blocks(m_, data, fit_blocks, s_, data_weights=w_)
+        return iterate_blocks(m_, data, fit_blocks, s_, data_weights=w_, init_theta=init_)
 
 
 common = dict(n_reps=st["n_reps"], n_fit=st["n_fit"], ess_frac=st["ess_frac"], shrink=st["shrink"],
@@ -93,17 +95,17 @@ common = dict(n_reps=st["n_reps"], n_fit=st["n_fit"], ess_frac=st["ess_frac"], s
               coarsen=float(st.get("coarsen", 0.0)), jitter_step=bool(st.get("jitter_step", False)),
               coarsen_rel=float(st.get("coarsen_rel", 0.0)), stop=st.get("stop", "acc"),
               balance=bool(st.get("balance", False)), warm_start=bool(st.get("warm_start", False)))
+start = None  # initial population other than the prior (sensitivity to p(theta))
+if meth.get("init") == "truth":
+    start = truth
+elif meth.get("init"):
+    start = model_inf.sample_start(meth["init"], st["n_particles"], np.random.default_rng(a.seed + 555))
 if meth["kind"] == "one_step":
     s = Settings(ratio="vine", n_particles=st["one_step_particles"], n_sweeps=1,
                  noise=meth["noise"], **common)
     res = one_step_joint(model, data, fit_blocks, s)
     res["history"][0].update(callback(res["theta"], res["logw"], rng))
 elif meth["kind"] == "iterate":
-    start = None
-    if meth.get("init") == "truth":
-        start = truth
-    elif meth.get("init"):
-        start = model_inf.sample_start(meth["init"], st["n_particles"], np.random.default_rng(a.seed + 555))
     s = Settings(ratio=meth["ratio"], n_particles=st["n_particles"], n_sweeps=n_sweeps,
                  noise=True, **common)
     res = iterate_blocks(model_inf, data_inf, fit_blocks_inf, s, callback=callback,
@@ -126,9 +128,9 @@ elif meth["kind"] == "bootstrap":
         from concurrent.futures import ProcessPoolExecutor
         # fork: workers inherit the data and model from this script (no re-import)
         with ProcessPoolExecutor(workers, mp_context=mp.get_context("fork")) as pool:
-            reps = list(pool.map(_boot_one, [(ex, s, w) for s, w in jobs]))
+            reps = list(pool.map(_boot_one, [(ex, s, w, meth, start) for s, w in jobs]))
     else:
-        reps = [_boot_one((ex, s, w)) for s, w in jobs]
+        reps = [_boot_one((ex, s, w, meth, start)) for s, w in jobs]
     pops, hist, t_tot = [], [], 0.0
     for b, r_b in enumerate(reps):
         pops.append(resample(r_b["theta"], r_b["logw"], st["n_pop"], rng).astype(np.float32))

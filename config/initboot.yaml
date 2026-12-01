@@ -1,0 +1,112 @@
+# Bayesian bootstrap from several initial distributions (branch stop-loss; notes/init.md): do the intervals from different
+# starts contain each other's estimates? Gene snapshots (n = 300 per block: exact ratio and classifier; n = 1000: classifier, the exact
+# one would exceed the job limit; starts default, low, truth) and growth snapshots (classifier; default, low, high). 20 replicates, 80 sweeps. The starts use the same data.
+results: results_initboot
+seeds:
+- 1
+- 2
+- 3
+examples:
+  gene_n300:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 300
+    holdout: []
+    n_sweeps: 80
+    methods:
+    - bb_exact_default
+    - bb_exact_low
+    - bb_exact_truth
+    - bb_bal_default
+    - bb_bal_low
+    - bb_bal_truth
+  gene_n1000:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 1000
+    holdout: []
+    n_sweeps: 80
+    methods:
+    - bb_bal_default
+    - bb_bal_low
+    - bb_bal_truth
+  growth_snapshot:
+    kind: growth
+    model:
+      noise_sd: 0.1
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 80
+    methods:
+    - bb_bal_default
+    - bb_bal_low
+    - bb_bal_high
+methods:
+  bb_exact_default:
+    kind: bootstrap
+    ratio: exact
+    n_boot: 20
+    settings: &id001 {}
+  bb_exact_low:
+    kind: bootstrap
+    ratio: exact
+    n_boot: 20
+    init: low
+    settings: *id001
+  bb_exact_high:
+    kind: bootstrap
+    ratio: exact
+    n_boot: 20
+    init: high
+    settings: *id001
+  bb_exact_truth:
+    kind: bootstrap
+    ratio: exact
+    n_boot: 20
+    init: truth
+    settings: *id001
+  bb_bal_default:
+    kind: bootstrap
+    ratio: mlp
+    n_boot: 20
+    settings: &id002
+      stop: loss
+      balance: true
+  bb_bal_low:
+    kind: bootstrap
+    ratio: mlp
+    n_boot: 20
+    init: low
+    settings: *id002
+  bb_bal_high:
+    kind: bootstrap
+    ratio: mlp
+    n_boot: 20
+    init: high
+    settings: *id002
+  bb_bal_truth:
+    kind: bootstrap
+    ratio: mlp
+    n_boot: 20
+    init: truth
+    settings: *id002
+bayes: {}
+settings:
+  n_particles: 80000
+  n_reps: 4
+  n_fit: 32000
+  ess_frac: 0.5
+  shrink: 0.95
+  clip: 8.0
+  step: 1.0
+  threads: 2
+  one_step_particles: 50000
+  n_truth: 20000
+  n_pop: 1000
+  rejuv: always
+  boot_workers: 4

@@ -24,3 +24,9 @@ results_fallback/fits/**/*.npz
 results_init/data/
 results_init/external/
 results_init/fits/**/*.npz
+results_initreal/data/
+results_initreal/external/
+results_initreal/fits/**/*.npz
+results_initboot/data/
+results_initboot/external/
+results_initboot/fits/**/*.npz

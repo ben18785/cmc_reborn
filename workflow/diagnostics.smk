@@ -181,3 +181,28 @@ rule init_report:
         ENV
     shell:
         "PYTHONPATH=. python workflow/scripts/init_report.py --res results_init --config {input.cfg} --out results_init/report"
+
+
+# starts on real data (config/initreal.yaml) and bootstraps from several starts (config/initboot.yaml)
+rule initreal_report:
+    input:
+        code=CODE + ["workflow/scripts/init_report.py"],
+        cfg="config/initreal.yaml",
+    output:
+        "results_initreal/report/report.md",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/init_report.py --res results_initreal --config {input.cfg} --out results_initreal/report"
+
+
+rule initboot_report:
+    input:
+        code=CODE + ["workflow/scripts/initboot_report.py"],
+        cfg="config/initboot.yaml",
+    output:
+        "results_initboot/report/report.md",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/initboot_report.py --res results_initboot --config {input.cfg} --out results_initboot/report"
