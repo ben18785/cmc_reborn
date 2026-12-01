@@ -21,3 +21,6 @@ results_regular/fits/**/*.npz
 results_fallback/data/
 results_fallback/external/
 results_fallback/fits/**/*.npz
+results_init/data/
+results_init/external/
+results_init/fits/**/*.npz

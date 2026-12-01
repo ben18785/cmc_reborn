@@ -46,6 +46,8 @@ if meth.get("model"):
     fit_blocks_inf = list(range(len(model_inf.blocks)))
 else:
     model_inf, data_inf, fit_blocks_inf = model, data, fit_blocks
+if meth.get("widen"):  # sensitivity to p(theta): wider support; scored with the example's own scale
+    model_inf = model_inf.widened(float(meth["widen"]))
 n_sweeps = int(meth.get("n_sweeps", ex.get("n_sweeps", 0)))
 hold_blocks = list(ex["holdout"])
 rng = np.random.default_rng(10_000 * a.seed + 7)
@@ -84,7 +86,7 @@ def _boot_one(args):
 
 
 common = dict(n_reps=st["n_reps"], n_fit=st["n_fit"], ess_frac=st["ess_frac"], shrink=st["shrink"],
-              clip=st["clip"], step=st["step"], rejuv=st.get("rejuv", "ess"), step_frac=st.get("step_frac", 1.0), threads=st["threads"], seed=a.seed,
+              clip=st["clip"], step=st["step"], rejuv=st.get("rejuv", "ess"), step_frac=st.get("step_frac", 1.0), threads=st["threads"], seed=a.seed + int(meth.get("seed_offset", 0)),
               avg_last=int(st.get("avg_last", 0)), features=st.get("features", "raw"),
               step_decay=float(st.get("step_decay", 0.0)), step_burn=int(st.get("step_burn", 30)),
               hidden=tuple(st.get("hidden", (64, 64))), alpha=float(st.get("alpha", 1e-3)),
@@ -97,10 +99,15 @@ if meth["kind"] == "one_step":
     res = one_step_joint(model, data, fit_blocks, s)
     res["history"][0].update(callback(res["theta"], res["logw"], rng))
 elif meth["kind"] == "iterate":
+    start = None
+    if meth.get("init") == "truth":
+        start = truth
+    elif meth.get("init"):
+        start = model_inf.sample_start(meth["init"], st["n_particles"], np.random.default_rng(a.seed + 555))
     s = Settings(ratio=meth["ratio"], n_particles=st["n_particles"], n_sweeps=n_sweeps,
                  noise=True, **common)
     res = iterate_blocks(model_inf, data_inf, fit_blocks_inf, s, callback=callback,
-                         init_theta=truth if meth.get("init") == "truth" else None)
+                         init_theta=start)
 elif meth["kind"] == "bootstrap":
     # Bayesian bootstrap (Rubin 1981) of the iteration: Dirichlet(1,...,1) weights on the
     # observed cells of every block, one full iterated fit per replicate

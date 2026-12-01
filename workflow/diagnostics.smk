@@ -168,3 +168,16 @@ rule fallback_report:
         "--base results_misspec results_stability results_tfdiag7 results_stoploss --config {input.cfg} "
         "--arms iter_mlp,sa_rc10_growth,sa_rc10_bd,iter_mlp_sa_rc10,iter_mlp_sa_rc10x,mlp_loss_bal,bal,"
         "bal_sa_rc10_growth,bal_sa_rc10_bd,bal_sa_rc10_tf,bal_sa_rc10_tfssa,npmle --out results_fallback/report"
+
+
+# sensitivity to the initial distribution p(theta) (config/init.yaml, branch stop-loss)
+rule init_report:
+    input:
+        code=CODE + ["workflow/scripts/init_report.py"],
+        cfg="config/init.yaml",
+    output:
+        "results_init/report/report.md",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/init_report.py --res results_init --config {input.cfg} --out results_init/report"

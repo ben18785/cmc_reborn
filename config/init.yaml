@@ -1,0 +1,253 @@
+# Sensitivity of the fitted population to the initial distribution p(theta) (branch stop-loss). Starts:
+#   default  the model's prior (uniform on the box, or Gaussian)       rep   the same, another algorithm seed (noise)
+#   narrow   N(m, (s/2)^2), m, s the prior's centre and sd              low, high   N(m -/+ s, (s/2)^2)
+#   wide     prior 1.25 x wider: the support changes too                natural   uniform in exp(theta) (box models)
+#   truth    started at the true population
+# bal: classifier, loss stopping + balance; exact: exact ratio (gene only: no classifier error). Twice the usual sweeps,
+# so the sensitivity can be read at half way (the usual number) and at the end.
+results: results_init
+seeds:
+- 1
+- 2
+- 3
+examples:
+  gene_n2000:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 80
+    methods:
+    - bal_default
+    - bal_rep
+    - bal_narrow
+    - bal_low
+    - bal_high
+    - bal_wide
+    - bal_natural
+    - bal_truth
+    - exact_default
+    - exact_rep
+    - exact_narrow
+    - exact_low
+    - exact_high
+    - exact_wide
+    - exact_natural
+    - exact_truth
+  gene_n300:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 300
+    holdout: []
+    n_sweeps: 80
+    methods:
+    - bal_default
+    - bal_rep
+    - bal_narrow
+    - bal_low
+    - bal_high
+    - bal_wide
+    - bal_natural
+    - bal_truth
+    - exact_default
+    - exact_rep
+    - exact_narrow
+    - exact_low
+    - exact_high
+    - exact_wide
+    - exact_natural
+    - exact_truth
+  linear_bayes:
+    kind: linear
+    model:
+      p: 5
+      n_blocks: 24
+      d: 2
+      sigma: 0.5
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 80
+    methods:
+    - bal_default
+    - bal_rep
+    - bal_narrow
+    - bal_low
+    - bal_high
+    - bal_wide
+    - bal_truth
+  growth_snapshot:
+    kind: growth
+    model:
+      noise_sd: 0.1
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 80
+    methods:
+    - bal_default
+    - bal_rep
+    - bal_narrow
+    - bal_low
+    - bal_high
+    - bal_wide
+    - bal_natural
+    - bal_truth
+  growth_tracked:
+    kind: growth
+    model:
+      noise_sd: 0.1
+      design: tracked
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 240
+    methods:
+    - bal_default
+    - bal_rep
+    - bal_narrow
+    - bal_low
+    - bal_high
+    - bal_wide
+    - bal_natural
+    - bal_truth
+  bd_ssa:
+    kind: bd_ssa
+    experiment: ssa
+    model:
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 80
+    settings:
+      n_particles: 40000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - bal_default
+    - bal_rep
+    - bal_narrow
+    - bal_low
+    - bal_high
+    - bal_wide
+    - bal_natural
+    - bal_truth
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 300
+    methods:
+    - bal_default
+    - bal_rep
+    - bal_narrow
+    - bal_low
+    - bal_high
+    - bal_wide
+    - bal_truth
+methods:
+  bal_default:
+    kind: iterate
+    ratio: mlp
+    settings:
+      stop: loss
+      balance: true
+  exact_default:
+    kind: iterate
+    ratio: exact
+  bal_rep:
+    kind: iterate
+    ratio: mlp
+    seed_offset: 1000
+    settings:
+      stop: loss
+      balance: true
+  exact_rep:
+    kind: iterate
+    ratio: exact
+    seed_offset: 1000
+  bal_narrow:
+    kind: iterate
+    ratio: mlp
+    init: narrow
+    settings:
+      stop: loss
+      balance: true
+  exact_narrow:
+    kind: iterate
+    ratio: exact
+    init: narrow
+  bal_low:
+    kind: iterate
+    ratio: mlp
+    init: low
+    settings:
+      stop: loss
+      balance: true
+  exact_low:
+    kind: iterate
+    ratio: exact
+    init: low
+  bal_high:
+    kind: iterate
+    ratio: mlp
+    init: high
+    settings:
+      stop: loss
+      balance: true
+  exact_high:
+    kind: iterate
+    ratio: exact
+    init: high
+  bal_wide:
+    kind: iterate
+    ratio: mlp
+    widen: 1.25
+    settings:
+      stop: loss
+      balance: true
+  exact_wide:
+    kind: iterate
+    ratio: exact
+    widen: 1.25
+  bal_natural:
+    kind: iterate
+    ratio: mlp
+    init: natural
+    settings:
+      stop: loss
+      balance: true
+  exact_natural:
+    kind: iterate
+    ratio: exact
+    init: natural
+  bal_truth:
+    kind: iterate
+    ratio: mlp
+    init: truth
+    settings:
+      stop: loss
+      balance: true
+  exact_truth:
+    kind: iterate
+    ratio: exact
+    init: truth
+bayes: {}
+settings:
+  n_particles: 80000
+  n_reps: 4
+  n_fit: 32000
+  ess_frac: 0.5
+  shrink: 0.95
+  clip: 8.0
+  step: 1.0
+  threads: 2
+  one_step_particles: 50000
+  n_truth: 20000
+  n_pop: 1000
+  rejuv: always
+  boot_workers: 4

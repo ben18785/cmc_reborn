@@ -52,6 +52,30 @@ class Model:
             return rng.uniform(self.lower, self.upper, size=(n, self.p))
         return self.prior_mean + self.prior_sd * rng.standard_normal((n, self.p))
 
+    def sample_start(self, kind: str, n: int, rng: np.random.Generator) -> np.ndarray:
+        """Alternative initial distributions (sensitivity to p(theta)). With m, s the prior's centre and
+        sd: "narrow" N(m, (s/2)^2), "low" / "high" N(m -/+ s, (s/2)^2) (reflected into the box, if any);
+        "natural": uniform in exp(theta) on the box (the prior is uniform in theta)."""
+        if kind == "natural":
+            return np.log(rng.uniform(np.exp(self.lower), np.exp(self.upper), size=(n, self.p)))
+        if self.lower is not None:
+            m, sd = (self.lower + self.upper) / 2, (self.upper - self.lower) / np.sqrt(12)
+        else:
+            m, sd = self.prior_mean, self.prior_sd
+        m = m + {"narrow": 0.0, "low": -1.0, "high": 1.0}[kind] * sd
+        return self.project_to_support(m + 0.5 * sd * rng.standard_normal((n, self.p)))
+
+    def widened(self, c: float):
+        """A copy whose prior (box width, or Gaussian sd) is c times wider about the same centre."""
+        import copy
+        out = copy.deepcopy(self)
+        if self.lower is not None:
+            mid, half = (self.lower + self.upper) / 2, c * (self.upper - self.lower) / 2
+            out.lower, out.upper = mid - half, mid + half
+        else:
+            out.prior_sd = c * self.prior_sd
+        return out
+
     def log_prior(self, theta: np.ndarray) -> np.ndarray:
         if self.lower is not None:
             inside = np.all((theta >= self.lower) & (theta <= self.upper), axis=1)

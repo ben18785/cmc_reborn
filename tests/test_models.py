@@ -233,3 +233,19 @@ def test_gene_bimodal_population():
     assert abs(c.mean()) < 0.06 and abs(c.std() - np.sqrt(0.3**2 + 0.7**2)) < 0.05
     assert np.mean(np.abs(c) < 0.15) < 0.08  # a gap between the modes
     assert np.all((th >= m.lower) & (th <= m.upper))
+
+
+def test_starts_and_widened_prior():
+    from cmc.models import make_model
+    rng = np.random.default_rng(0)
+    g = make_model("gene", capture=0.3)
+    for k in ("narrow", "low", "high", "natural"):
+        th = g.sample_start(k, 4000, rng)
+        assert th.shape == (4000, g.p) and np.all((th >= g.lower) & (th <= g.upper))
+    assert np.all(g.sample_start("low", 4000, rng).mean(0) < g.sample_start("high", 4000, rng).mean(0))
+    assert np.allclose(np.exp(g.sample_start("natural", 20000, rng)).mean(0), (np.exp(g.lower) + np.exp(g.upper)) / 2, rtol=0.05)
+    w = g.widened(1.25)
+    assert np.allclose(w.upper - w.lower, 1.25 * (g.upper - g.lower)) and np.all(w.upper > g.upper)
+    lin = make_model("linear", p=2, n_blocks=3, d=1)
+    assert np.allclose(lin.widened(1.25).prior_sd, 1.25 * lin.prior_sd)
+    assert abs(lin.sample_start("narrow", 20000, rng).std() / lin.prior_sd[0] - 0.5) < 0.03
