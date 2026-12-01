@@ -18,14 +18,15 @@ import yaml
 ap = argparse.ArgumentParser()
 ap.add_argument("--res", required=True)
 ap.add_argument("--base", default="results_stability")
+ap.add_argument("--arms", default="iter_mlp,mlp_loss,mlp_loss_bal,mlp_loss_warm")
 ap.add_argument("--config", required=True)
 ap.add_argument("--out", required=True)
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 cfg = yaml.safe_load(open(a.config))
-arms = ["iter_mlp", "mlp_loss", "mlp_loss_bal", "mlp_loss_warm"]
+arms = a.arms.split(",")
 runs = defaultdict(list)
-for d in (a.base, a.res):
+for d in dict.fromkeys((a.base, a.res)):
     for f in sorted(glob.glob(os.path.join(d, "fits", "*", "*_seed*.json"))):
         r = json.load(open(f))
         if r["method"] in arms and r["example"] in cfg["examples"]:

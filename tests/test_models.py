@@ -211,3 +211,14 @@ def test_bd_burst_generator_mean_and_overdispersion():
     assert np.allclose(x.mean(0), mu, rtol=0.05) and np.allclose(x0.mean(0), mu, rtol=0.05)
     fano = x.var(0) / x.mean(0)
     assert np.all(fano > 1.8) and np.all(x0.var(0) / x0.mean(0) < 1.2)
+
+
+def test_gene_cross_log_lik_matches_log_lik():
+    rng = np.random.default_rng(0)
+    m = make_model("gene", capture=0.3)
+    th = m.sample_prior(6, rng)
+    cols = m.blocks[2]
+    y = m.observe_cols(m.latent(m.sample_population(5, rng)), cols, rng)
+    lat = m.latent(th)[:, cols]
+    ref = np.array([[m.log_lik(lat[i], y[c]) for c in range(5)] for i in range(6)])
+    assert np.allclose(m.cross_log_lik(th, cols, y), ref)

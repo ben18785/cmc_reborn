@@ -123,3 +123,17 @@ rule stoploss_report:
     shell:
         "PYTHONPATH=. python workflow/scripts/stoploss_report.py --res results_stoploss --config {input.cfg} "
         "--out results_stoploss/report"
+
+
+# small n: exact-ratio oracle and loss stopping (config/smalln.yaml, branch stop-loss)
+rule smalln_report:
+    input:
+        code=CODE + ["workflow/scripts/stoploss_report.py"],
+        cfg="config/smalln.yaml",
+    output:
+        "results_smalln/report/report.md",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/stoploss_report.py --res results_smalln --base results_smalln "
+        "--config {input.cfg} --arms iter_exact,iter_mlp,mlp_loss,mlp_loss_bal --out results_smalln/report"

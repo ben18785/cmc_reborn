@@ -404,6 +404,12 @@ class GeneExpression(Model):
         from scipy.special import gammaln
         return np.sum(q * np.log(latent) - latent - gammaln(q + 1), axis=-1)
 
+    def cross_log_lik(self, theta, cols, y):
+        """log p(y_c | theta_i) for every particle i and cell c: (len(theta), len(y))"""
+        from scipy.special import gammaln
+        lam = self.latent(theta)[:, cols]
+        return np.log(lam) @ y.T - lam.sum(1)[:, None] - gammaln(y + 1).sum(1)[None, :]
+
     def sample_population(self, n, rng):
         return rng.multivariate_normal(self.pop_mean, self.pop_cov, size=n)
 

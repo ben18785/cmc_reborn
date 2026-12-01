@@ -1,0 +1,49 @@
+# Why CMC does badly at small n (branch stop-loss; notes/scale.md on feat-scale for the problem). Gene
+# snapshot example (8 blocks, n cells per block) as config/scale.yaml, 3 seeds. Arms:
+#   iter_exact    exact EM multiplier (no classifier; same particles, kernel, sweeps): is it the classifier?
+#   iter_mlp      plain CMC, v3 settings (accuracy stopping)
+#   mlp_loss      stop on validation log-loss
+#   mlp_loss_bal  the same, data rows weighted to the simulations' total weight
+results: results_smalln
+seeds: [1, 2, 3]
+examples:
+  gene_n50:
+    kind: gene
+    experiment: scale_n
+    model: {capture: 0.3}
+    n_cells: 50
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_exact, iter_mlp, mlp_loss, mlp_loss_bal]
+  gene_n100:
+    kind: gene
+    experiment: scale_n
+    model: {capture: 0.3}
+    n_cells: 100
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_exact, iter_mlp, mlp_loss, mlp_loss_bal]
+  gene_n300:
+    kind: gene
+    experiment: scale_n
+    model: {capture: 0.3}
+    n_cells: 300
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_exact, iter_mlp, mlp_loss, mlp_loss_bal]
+  gene_n1000:
+    kind: gene
+    experiment: scale_n
+    model: {capture: 0.3}
+    n_cells: 1000
+    holdout: []
+    n_sweeps: 40
+    methods: [iter_exact, iter_mlp, mlp_loss, mlp_loss_bal]
+methods:
+  iter_exact: {kind: iterate, ratio: exact}
+  iter_mlp: {kind: iterate, ratio: mlp}
+  mlp_loss: {kind: iterate, ratio: mlp, settings: {stop: loss}}
+  mlp_loss_bal: {kind: iterate, ratio: mlp, settings: {stop: loss, balance: true}}
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4}

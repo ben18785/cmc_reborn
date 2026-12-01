@@ -12,3 +12,6 @@ external/
 results_stoploss/data/
 results_stoploss/external/
 results_stoploss/fits/**/*.npz
+results_smalln/data/
+results_smalln/external/
+results_smalln/fits/**/*.npz
