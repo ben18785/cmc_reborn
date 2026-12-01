@@ -106,8 +106,10 @@ rule scale_report:
         "results_scale/report/scale_p.png",
         "results_scale/report/scale_d.png",
         "results_scale/report/traces.png",
+    params:
+        py=config.get("python", "python"),
     conda:
         ENV
     shell:
-        "PYTHONPATH=. python workflow/scripts/scale_report.py --res results_scale --v3 results_v3 "
+        "PYTHONPATH=. {params.py} workflow/scripts/scale_report.py --res results_scale --v3 results_v3 "
         "--config {input.cfg} --out results_scale/report"

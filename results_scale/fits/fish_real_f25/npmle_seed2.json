@@ -1,0 +1,98 @@
+{
+ "example": "fish_real_f25",
+ "method": "npmle",
+ "seed": 2,
+ "settings": {
+  "ratio": "external",
+  "n_particles": 20000,
+  "n_reps": 4,
+  "n_fit": 4000,
+  "n_sweeps": 0,
+  "ess_frac": 0.5,
+  "shrink": 0.95,
+  "clip": 8.0,
+  "step": 1.0,
+  "step_frac": 1.0,
+  "rejuv": "ess",
+  "noise": true,
+  "seed": 0,
+  "trunc_lvl": null,
+  "threads": 1,
+  "avg_last": 0,
+  "features": "",
+  "step_decay": 0.0,
+  "step_burn": 30,
+  "jitter_step": false,
+  "hidden": [
+   64,
+   64
+  ],
+  "alpha": 0.001,
+  "coarsen": 0.0,
+  "coarsen_rel": 0.0
+ },
+ "param_names": [
+  "log_a",
+  "log_r"
+ ],
+ "n_out_fit": 7,
+ "n_blocks_fit": 7,
+ "history": [
+  {
+   "seconds": 523.0673959255219,
+   "n_solves": 0,
+   "n_solves_train": -1,
+   "n_cells": 167,
+   "n_times": 7,
+   "steps": [
+    -416.3543199640621,
+    -416.3315600862923,
+    -416.33016988705947,
+    -416.3277464219371,
+    -416.3265387828539,
+    -416.32600356175266,
+    -416.3254050366467,
+    -416.3252168422854,
+    -416.32520685672404
+   ]
+  }
+ ],
+ "final": {
+  "ed_fit": [
+   0.03453518836517344,
+   0.03510771120729517,
+   0.03424715321224703,
+   0.011785378191513152,
+   0.006449818515404937,
+   0.014286382407942666,
+   0.17641429589313984
+  ],
+  "mean": [
+   4.4625639876425325,
+   2.5871222141981125
+  ],
+  "sd": [
+   2.8128034189546796,
+   1.084513055346645
+  ],
+  "cov": [
+   [
+    7.9118630736831355,
+    -2.215709539032062
+   ],
+   [
+    -2.215709539032062,
+    1.1761685672173152
+   ]
+  ],
+  "truth_mean": null,
+  "truth_sd": null,
+  "truth_cov": null,
+  "ess": 999.9999999999995,
+  "floor_fit": NaN,
+  "floor_holdout": null,
+  "seconds": 523.0673959255219,
+  "n_solves": 0,
+  "n_solves_train": -1
+ }
+}

@@ -23,7 +23,8 @@ Metrics per fit (seed):
               mean, in true sds
   minutes     wall time of the fit (bootstrap: summed over the 20 replicates, run 4 at a time)
 fish_real has no truth: its theta ED is to the full-data exact NPMLE (v3 fish_real npmle, 3 seeds
-pooled), and the voracious fraction (log a > 1.75) with its interval is reported.
+pooled; this favours the NPMLE, and
+the sds in its err / width columns are that reference's), and the voracious fraction (log a > 1.75) with its interval is reported.
 Outputs: report.md, scale_n.png, scale_p.png, scale_d.png, traces.png."""
 import argparse
 import glob
@@ -64,7 +65,7 @@ XLAB = {"n": "individuals per block", "p": "parameters per individual", "d": "ou
 METHODS = ["iter_mlp", "iter_mlp_200k", "iter_mlp_pca8", "iter_bins", "bb_mlp", "bb_bins", "npmle", "bayes_gauss"]
 LABEL = {"iter_mlp": "CMC", "iter_mlp_200k": "CMC 200k particles", "iter_mlp_pca8": "CMC on 8 PCs",
          "iter_bins": "CMC", "bb_mlp": "CMC + bootstrap", "bb_bins": "CMC + bootstrap",
-         "npmle": "NPMLE (exact)", "bayes_gauss": "Gaussian Bayes (exact)"}
+         "npmle": "NPMLE (exact lik., adaptive grid)", "bayes_gauss": "Gaussian Bayes (exact lik.)"}
 COL = {"iter_mlp": "#2a6fdb", "iter_bins": "#2a6fdb", "iter_mlp_200k": "#7b3fbf", "iter_mlp_pca8": "#e08a00",
        "bb_mlp": "#6fb1e8", "bb_bins": "#6fb1e8", "npmle": "#333333", "bayes_gauss": "#d1495b"}
 VORAC = 1.75  # log a threshold between the fish's slow and voracious modes
@@ -100,6 +101,29 @@ def load(e, res, m, seed):
                minutes=fin["seconds"] / 60, history=r["history"], ed_theta=fin.get("ed_theta"))
     ex = example_cfg(e, res)
     model = make_model(ex.get("kind", e), **ex["model"])
+    real = not len(truth)
+    # cost: forward runs as fit.py counts them (CMC: model runs; Bayes: per-cell likelihood evaluations), and
+    # for CMC the simulated block outputs, sweeps x blocks x (n_fit + particles x reps) per fit
+    out["runs"] = fin.get("n_solves")
+    cs_, h = r["settings"], r["history"]
+    if m.startswith(("iter", "bb")):
+        n_fits = len(h) if m.startswith("bb") else 1
+        out["outputs"] = n_fits * cs_["n_sweeps"] * r["n_blocks_fit"] * (cs_["n_fit"] + cs_["n_particles"] * cs_["n_reps"])
+    if m.startswith("iter") and "ess_pre_min" in h[-1]:
+        h2 = h[len(h) // 2:]
+        out["ess"] = float(np.median([u["ess_pre_min"] for u in h2])) / cs_["n_particles"]
+        out["clip"] = float(np.median([u["frac_clip"] for u in h2]))
+        # the stability flag of workflow/scripts/stability.py
+        out["flag"] = bool(np.std(np.log([u["ed_fit_mean"] for u in h2])) > 0.85 or out["ess"] < 0.3 or out["clip"] > 0.01)
+    if m == "npmle":  # candidates are solved once each; n_lik_evals counts observation x candidate pairs
+        out["runs"] = None
+        fx = os.path.join(res, "external", "npmle", e, f"npmle_seed{seed}.npz")
+        if os.path.exists(fx):
+            zx, meth = np.load(fx), cfg["methods"]["npmle"]
+            out["lik"] = int(zx["n_lik_evals"])
+            out["runs"] = out["lik"] if ex.get("kind") == "fish" else meth["n_grid"] + (len(zx["steps"]) - 1) * meth["n_new"]
+            out["maxD"], out["early"] = float(zx["max_D"][-1]), bool(zx["stopped_early"])
+            out["rounds"] = len(zx["steps"]) - 1
     if not len(truth) and ex.get("kind") == "fish":  # real fish: against the full-data exact NPMLE
         ref = fish_ref()
         scale = (model.upper - model.lower) / np.sqrt(12)
@@ -109,6 +133,12 @@ def load(e, res, m, seed):
         rng = np.random.default_rng(seed)
         t = truth[rng.choice(len(truth), min(len(truth), 4000), replace=False)]
         mt, st = t.mean(0), t.std(0)
+        if not real:  # sampling floor of the two theta metrics: independent draws from the truth itself
+            q = rng.permutation(len(truth))
+            t1, t2 = truth[q[:4000]], truth[q[4000:5000]]
+            out["marg_floor"] = float(np.mean([ed1(t2[:, k], t1[:, k], st[k]) for k in range(t.shape[1])]))
+            sc = (model.upper - model.lower) / np.sqrt(12) if model.lower is not None else model.prior_sd
+            out["theta_floor"] = energy_distance(truth[q[5000:7000]], truth[q[7000:]], scale=sc, rng=rng)
         out["marg"] = float(np.mean([ed1(draws[:, k], t[:, k], st[k]) for k in range(t.shape[1])]))
         out["mean_err"] = float(np.sqrt(np.mean(((draws.mean(0) - mt) / st) ** 2)))
         out["sd_err"] = float(np.sqrt(np.mean(np.log(draws.std(0) / st) ** 2)))
@@ -119,8 +149,9 @@ def load(e, res, m, seed):
             lo_m, hi_m = np.percentile(P.mean(1), [2.5, 97.5], axis=0)
             lo_s, hi_s = np.percentile(P.std(1), [2.5, 97.5], axis=0)
             tm, ts = truth.mean(0), truth.std(0)
-            out["cov_m"] = ((lo_m <= tm) & (tm <= hi_m)).tolist()
-            out["cov_s"] = ((lo_s <= ts) & (ts <= hi_s)).tolist()
+            if not real:  # fish_real: the reference is another fit, so coverage is not defined
+                out["cov_m"] = ((lo_m <= tm) & (tm <= hi_m)).tolist()
+                out["cov_s"] = ((lo_s <= ts) & (ts <= hi_s)).tolist()
             out["width"] = float(np.mean((hi_m - lo_m) / st))
     if ex.get("kind") == "fish":
         out["vorac"] = float(np.mean(draws[:, 0] > VORAC))
@@ -181,6 +212,25 @@ for study, series in SERIES.items():
                     f"{fmt(g('floor'))} | {f'{sum(cm)}/{len(cm)}' if cm else '--'} | {f'{sum(cs)}/{len(cs)}' if cs else '--'} | "
                     f"{fmt(g('width'), 2)} | {vor} | {fmt(g('minutes'), 0)} |")
     lines.append("")
+    lines += ["Cost, floors and convergence:", "",
+              "| series | x | method | minutes | forward runs | simulated block outputs | likelihood evals | theta ED floor | marg. ED floor | ESS frac | clipped | stability flag | NPMLE rounds | NPMLE max D | stopped early |",
+              "|" + "---|" * 15]
+    for name, pts in series:
+        for x, e, res in pts:
+            for m in METHODS:
+                rs = runs.get((study, name, x, m))
+                if not rs:
+                    continue
+                g = lambda k: [r.get(k) for r in rs]
+                sci = lambda k: f"{np.mean(g(k)):.1e}" if all(v is not None for v in g(k)) else "--"
+                flag = f"{sum(g('flag'))}/{len(rs)}" if "flag" in rs[0] else "--"
+                early = f"{sum(g('early'))}/{len(rs)}" if "early" in rs[0] else "--"
+                lik = sci("runs") if m == "bayes_gauss" else sci("lik")
+                fr = "--" if m == "bayes_gauss" else sci("runs")
+                lines.append(f"| {name} | {x} | {LABEL[m]} | {fmt(g('minutes'), 1)} | {fr} | {sci('outputs')} | {lik} | "
+                             f"{fmt(g('theta_floor'), 4)} | {fmt(g('marg_floor'), 4)} | {fmt(g('ess'), 2)} | {fmt(g('clip'), 4)} | {flag} | "
+                             f"{fmt(g('rounds'), 0)} | {fmt(g('maxD'), 3)} | {early} |")
+    lines.append("")
 open(os.path.join(a.out, "report.md"), "w").write("\n".join(lines) + "\n")
 print("\n".join(lines))
 
@@ -215,6 +265,8 @@ def fig_study(study, keys, fname):
             ax = axes[i, j]
             if name == "fish_real" and key == "ed_theta":
                 lab = "theta ED to full-data NPMLE"
+            if name == "fish_real" and key == "width":
+                lab = "95% width, pop. mean (NPMLE sds)"
             panel(ax, study, name, key, log=key not in ("vorac", "cov"))
             ax.set_title(f"{name}: {lab}", fontsize=8)
             xs = sorted({x for (s_, n_, x, m_) in runs if s_ == study and n_ == name})
@@ -222,7 +274,7 @@ def fig_study(study, keys, fname):
                 ax.set_xticks(xs)
                 ax.set_xticklabels([str(x) for x in xs])
                 ax.minorticks_off()
-        axes[i, 0].legend(fontsize=6.5, frameon=False)
+        axes[i, -1].legend(fontsize=6, frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5))
     fig.tight_layout()
     fig.savefig(os.path.join(a.out, fname), dpi=130)
     plt.close(fig)
@@ -236,11 +288,12 @@ fig_study("d", [("marg", "marginal ED (true-sd units)"), ("ed_theta", "theta ED"
                 ("minutes", "minutes")], "scale_d.png")
 
 # CMC traces: theta ED per sweep (is it converged, do more particles help?)
-tr = [(s, n, m) for (s, n, x, m) in runs if m.startswith("iter")]
+tr = [(s, n, m) for (s, n, x, m) in runs if m.startswith("iter") and n != "fish_real"]
 tr = sorted(set(tr), key=lambda k: (list(SERIES).index(k[0]), k[1], k[2]))
 keys = sorted({(s, n) for s, n, _ in tr}, key=lambda k: (list(SERIES).index(k[0]), k[1]))
-fig, axes = plt.subplots(1, len(keys), figsize=(3.3 * len(keys), 3), squeeze=False)
-for ax, (study, name) in zip(axes[0], keys):
+fig, axes = plt.subplots(2, 3, figsize=(11, 6.2), squeeze=False)
+axes[1, 2].axis("off")
+for ax, (study, name) in zip(axes.flat, keys):
     xs = sorted({x for (s_, n_, x, m_) in runs if s_ == study and n_ == name})
     shades = {x: 0.35 + 0.65 * i / max(1, len(xs) - 1) for i, x in enumerate(xs)}
     for (s_, n_, x, m), rs in runs.items():
