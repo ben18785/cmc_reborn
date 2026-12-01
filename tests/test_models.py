@@ -215,6 +215,7 @@ def test_bd_burst_generator_mean_and_overdispersion():
 
 def test_gene_cross_log_lik_matches_log_lik():
     rng = np.random.default_rng(0)
+    from cmc.models import make_model
     m = make_model("gene", capture=0.3)
     th = m.sample_prior(6, rng)
     cols = m.blocks[2]
