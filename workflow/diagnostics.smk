@@ -109,3 +109,17 @@ rule traj_report:
     shell:
         "PYTHONPATH=. python workflow/scripts/traj_report.py --res results_traj --config {input.cfg} "
         "--out results_traj/report"
+
+
+# early stopping on validation log-loss over the v3 suite (config/stoploss.yaml, branch stop-loss)
+rule stoploss_report:
+    input:
+        code=CODE + ["workflow/scripts/stoploss_report.py"],
+        cfg="config/stoploss.yaml",
+    output:
+        "results_stoploss/report/report.md",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/stoploss_report.py --res results_stoploss --config {input.cfg} "
+        "--out results_stoploss/report"

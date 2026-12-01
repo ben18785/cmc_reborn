@@ -63,6 +63,8 @@ class Settings:
     hidden: tuple = (64, 64)  # mlp classifier: hidden layers and L2 penalty
     alpha: float = 1e-3
     stop: str = "acc"  # mlp early stopping on validation "acc" (sklearn's; old) or "loss" (log-loss; ratio.py)
+    balance: bool = False  # classifier: data rows weighted to the simulations' total weight
+    warm_start: bool = False  # mlp with stop "loss": block j's classifier continues from its previous weights
     coarsen: float = 0.0  # > 0: the classifier sees data and simulations plus fresh N(0, coarsen^2) noise
                           # (matching up to a tolerance; the target becomes the NPMLE of the coarsened model)
     coarsen_rel: float = 0.0  # > 0: the same, inside the classifier, with sd coarsen_rel x the data's sd of
@@ -175,10 +177,10 @@ def iterate_blocks(model, data, fit_blocks, s: Settings, callback=None, data_wei
                 frac_clip.append(0.0)
             else:
                 est = targets.get(j)
-                if est is None or s.ratio != "kde":
+                if est is None or (s.ratio != "kde" and not s.warm_start):
                     est = make_ratio(s.ratio, model.discrete, rng, seed=int(rng.integers(1 << 31)),
                                      hidden=tuple(s.hidden), alpha=s.alpha, coarsen=s.coarsen_rel,
-                                     features=traj, layout=model.series_layout(cols), stop=s.stop)
+                                     features=traj, layout=model.series_layout(cols), stop=s.stop, balance=s.balance, warm_start=s.warm_start)
                     targets[j] = est
                 idx = systematic_resample(logw, s.n_fit, rng)
                 q_train = model.observe_cols(lat[idx], cols, rng) if s.noise else lat[idx][:, cols]

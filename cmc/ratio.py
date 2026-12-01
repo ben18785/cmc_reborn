@@ -104,8 +104,16 @@ class ClassifierRatio:
     Gaussian blocks) or 'mlp' (two hidden layers, early stopping)."""
 
     def __init__(self, kind="mlp", discrete=False, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0,
-                 features="raw", layout=None, stop="acc"):
+                 features="raw", layout=None, stop="acc", balance=False, warm_start=False):
         self.kind, self.discrete, self.seed = kind, discrete, seed
+        # balance: data rows weighted by n_sim / n_data, so both classes carry equal total weight; the
+        # classifier's odds are then the density ratio itself (offset 0).
+        # warm_start (stop "loss" only): a refit continues from the previous network; the input scaler is
+        # fitted once, on the data of the first fit, and frozen so that the weights keep their meaning.
+        if warm_start and (kind != "mlp" or stop != "loss"):
+            raise ValueError("warm_start needs kind='mlp' and stop='loss'")
+        self.balance, self.warm_start = balance, warm_start
+        self._n_fit = 0
         # mlp early stopping. "acc": sklearn's, on validation accuracy (old behaviour). With the classes
         # 1:8 to 1:16 (data : simulations) and a subtle difference, accuracy never beats predicting
         # "simulation", so training stops after the minimum 11-12 epochs whatever the difference.
@@ -178,24 +186,23 @@ class ClassifierRatio:
         x1, x0 = self._blur(x1), self._blur(x0)
         X = np.vstack([x1, x0])
         y = np.r_[np.ones(len(x1)), np.zeros(len(x0))]
+        sw = None  # sample weights: data-cell weights (mean 1) times the class balance
+        if weight is not None:
+            w = np.asarray(weight, float)
+            sw = np.r_[w * len(w) / w.sum(), np.ones(len(x0))]
+        if self.balance:
+            sw = np.ones(len(y)) if sw is None else sw
+            sw[:len(x1)] *= len(x0) / len(x1)
+        self.offset = 0.0 if self.balance else np.log(len(x0) / len(x1))
         if self.kind == "mlp" and self.stop == "loss":
-            if weight is not None:
-                raise NotImplementedError("data weights with stop='loss'")
-            self.clf = self._fit_mlp_loss(X, y)
-            self.offset = np.log(len(x0) / len(x1))
+            self.clf = self._fit_mlp_loss(X, y, sw, x1)
             return self
         clf = self._make()
-        kw = {}
-        if weight is not None:
-            if self.kind not in ("logistic2", "logistic_bins", "mlp"):
-                raise ValueError("data weights are supported for the logistic and mlp classifiers only")
-            w = np.asarray(weight, float)
-            kw[clf.steps[-1][0] + "__sample_weight"] = np.r_[w * len(w) / w.sum(), np.ones(len(x0))]
+        kw = {} if sw is None else {clf.steps[-1][0] + "__sample_weight": sw}
         self.clf = clf.fit(X, y, **kw)
-        self.offset = np.log(len(x0) / len(x1))
         return self
 
-    def _fit_mlp_loss(self, X, y, val_frac=0.2, patience=10, max_iter=300):
+    def _fit_mlp_loss(self, X, y, sw, x1, val_frac=0.2, patience=10, max_iter=300):
         """MLP with early stopping on the validation log-loss (stop='loss'); returns a fitted pipeline."""
         import copy
 
@@ -203,19 +210,25 @@ class ClassifierRatio:
         from sklearn.pipeline import make_pipeline
         from sklearn.preprocessing import StandardScaler
 
-        r = np.random.default_rng(self.seed)
+        r = np.random.default_rng(self.seed if self._n_fit == 0 else [self.seed, self._n_fit])  # new split per refit
+        self._n_fit += 1
         val = np.zeros(len(y), bool)
         for c in (0, 1):  # stratified split
             i = np.flatnonzero(y == c)
             val[r.choice(i, size=max(1, int(round(val_frac * len(i)))), replace=False)] = True
-        sc = StandardScaler().fit(X)
+        if self.warm_start and hasattr(self, "clf"):  # continue the previous network, frozen scaler
+            sc, mlp = self.clf.steps[0][1], copy.deepcopy(self.clf.steps[-1][1])
+        else:
+            sc = StandardScaler().fit(x1 if self.warm_start else X)
+            mlp = MLPClassifier(hidden_layer_sizes=self.hidden, alpha=self.alpha, random_state=self.seed)
         Xs = sc.transform(X)
-        mlp = MLPClassifier(hidden_layer_sizes=self.hidden, alpha=self.alpha, random_state=self.seed)
+        swt = None if sw is None else sw[~val]
+        wv = np.ones(val.sum()) if sw is None else sw[val]
         best, best_m, bad = np.inf, None, 0
         for epoch in range(1, max_iter + 1):
-            mlp.partial_fit(Xs[~val], y[~val], classes=np.array([0.0, 1.0]))
+            mlp.partial_fit(Xs[~val], y[~val], sample_weight=swt, classes=np.array([0.0, 1.0]))
             p = np.clip(mlp.predict_proba(Xs[val])[:, 1], 1e-12, 1 - 1e-12)
-            loss = -np.mean(y[val] * np.log(p) + (1 - y[val]) * np.log1p(-p))
+            loss = -np.average(y[val] * np.log(p) + (1 - y[val]) * np.log1p(-p), weights=wv)
             if loss < best - 1e-4:
                 best, best_m, bad = loss, copy.deepcopy(mlp), 0
             else:
@@ -264,12 +277,13 @@ class VineJointRatio:
 
 
 def make_ratio(kind, discrete, rng, seed=0, hidden=(64, 64), alpha=1e-3, coarsen=0.0, features="raw", layout=None,
-               stop="acc"):
+               stop="acc", balance=False, warm_start=False):
     if kind == "kde":
         if features not in ("", "raw"):
             raise ValueError("trajectory features are for the classifiers only")
         return KdeRatio(discrete=discrete, rng=rng)
     if kind in ("logistic2", "logistic_bins", "mlp"):
         return ClassifierRatio(kind=kind, discrete=discrete, seed=seed, hidden=hidden, alpha=alpha, coarsen=coarsen,
-                               features=features, layout=layout, stop=stop)
+                               features=features, layout=layout, stop=stop, balance=balance,
+                               warm_start=warm_start)
     raise ValueError(kind)

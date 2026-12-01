@@ -1,0 +1,313 @@
+# Early stopping of the MLP classifier on validation log-loss (branch stop-loss) over the v3 examples fitted
+# by iter_mlp (examples, data, seeds and settings as config/v3.yaml; generated from it). sklearn's accuracy
+# stopping (stop: acc, the v3 default) ends training after about 12 epochs because the classes are unbalanced
+# (notes/traj.md). Arms, each against the v3 iter_mlp fits (results_v3, results_stability):
+#   mlp_loss       stop on validation log-loss
+#   mlp_loss_bal   the same, data rows weighted to the simulations' total weight
+#   mlp_loss_warm  the same, each refit continues from the previous network (frozen input scaler)
+# An arm replaces the default only if it helps, or at least does no harm, on the snapshot examples too.
+results: results_stoploss
+seeds:
+- 1
+- 2
+- 3
+examples:
+  scalar:
+    model: {}
+    n_cells: 4000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  linear:
+    model:
+      p: 5
+      n_blocks: 24
+      d: 2
+      sigma: 0.5
+    n_cells: 2000
+    holdout:
+    - 5
+    - 11
+    - 17
+    - 23
+    n_sweeps: 40
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  growth:
+    model:
+      noise_sd: 0.1
+    n_cells: 2000
+    holdout:
+    - 3
+    - 9
+    n_sweeps: 40
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  gene:
+    model:
+      capture: 0.3
+    n_cells: 2000
+    holdout:
+    - 3
+    - 6
+    n_sweeps: 40
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  linear_bayes:
+    kind: linear
+    model:
+      p: 5
+      n_blocks: 24
+      d: 2
+      sigma: 0.5
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  growth_snapshot:
+    kind: growth
+    model:
+      noise_sd: 0.1
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  growth_tracked:
+    kind: growth
+    model:
+      noise_sd: 0.1
+      design: tracked
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  gene_n2000:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  gene_n8000:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 8000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  gene_n32000:
+    kind: gene
+    experiment: robustness
+    model:
+      capture: 0.3
+    n_cells: 32000
+    holdout: []
+    n_sweeps: 40
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  bd_ssa:
+    kind: bd_ssa
+    experiment: ssa
+    model:
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    settings:
+      n_particles: 40000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  feedback_ssa:
+    kind: feedback_ssa
+    experiment: ssa
+    model:
+      design: snapshot
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 40
+    settings:
+      n_particles: 40000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  bd_ssa_tracked:
+    kind: bd_ssa
+    experiment: ssa
+    model:
+      design: tracked
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  feedback_ssa_tracked:
+    kind: feedback_ssa
+    experiment: ssa
+    model:
+      design: tracked
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  tf_egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  tf_d2egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  tf_ssa_sim:
+    kind: transfection_ssa
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 100
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+  tf_ssa_egfp:
+    kind: transfection_ssa
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 100
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - mlp_loss
+    - mlp_loss_bal
+    - mlp_loss_warm
+methods:
+  mlp_loss:
+    kind: iterate
+    ratio: mlp
+    settings:
+      stop: loss
+  mlp_loss_bal:
+    kind: iterate
+    ratio: mlp
+    settings:
+      stop: loss
+      balance: true
+  mlp_loss_warm:
+    kind: iterate
+    ratio: mlp
+    settings:
+      stop: loss
+      warm_start: true
+bayes:
+  n_burn: 3000
+  n_keep: 2000
+  thin: 10
+  n_pop: 1000
+  sigma_scale: 0.25
+  nu_extra: 3.0
+  n_init: 500
+  nre_train: 40000
+  nre_rounds: 3
+  nre_hidden:
+  - 128
+  - 128
+settings:
+  n_particles: 80000
+  n_reps: 4
+  n_fit: 32000
+  ess_frac: 0.5
+  shrink: 0.95
+  clip: 8.0
+  step: 1.0
+  threads: 2
+  one_step_particles: 50000
+  n_truth: 20000
+  n_pop: 1000
+  rejuv: always
+  boot_workers: 4

@@ -9,3 +9,6 @@ results/fits/
 .DS_Store
 external/
 .venv-mlnpe/
+results_stoploss/data/
+results_stoploss/external/
+results_stoploss/fits/**/*.npz

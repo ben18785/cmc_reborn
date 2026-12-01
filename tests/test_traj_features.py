@@ -98,3 +98,41 @@ def test_mlp_stop_on_loss_learns_a_spread_difference():
     est = ClassifierRatio("mlp", seed=1, stop="loss").fit(data, sim)
     assert est.clf.steps[-1][1].n_iter_ > 12
     assert np.max(np.abs(est.log_ratio(grid) - truth)) < 0.5
+
+
+def _spread_example(n1=2000, n0=16000):
+    rng = np.random.default_rng(8)
+    grid = np.array([[0.0, 0.0], [1.0, 0.0], [1.5, 1.5]])
+    r2 = (grid ** 2).sum(1)
+    truth = -0.5 * r2 + 0.5 * r2 / 0.49 + 2 * np.log(0.7)
+    return rng.normal(0, 1.0, (n1, 2)), rng.normal(0, 0.7, (n0, 2)), grid, truth
+
+
+@pytest.mark.parametrize("kw", [{"balance": True}, {"warm_start": True}])
+def test_mlp_stop_on_loss_balance_and_warm_start(kw):
+    data, sim, grid, truth = _spread_example()
+    est = ClassifierRatio("mlp", seed=1, stop="loss", **kw).fit(data, sim)
+    assert np.max(np.abs(est.log_ratio(grid) - truth)) < 0.6
+    first = est.log_ratio(grid)
+    scaler = est.clf.steps[0][1]
+    est.fit(data, sim)  # a refit stays close to the truth
+    assert np.max(np.abs(est.log_ratio(grid) - truth)) < 0.6
+    if "warm_start" in kw:
+        assert est.clf.steps[0][1] is scaler
+        assert not np.array_equal(est.log_ratio(grid), first)
+
+
+def test_mlp_stop_on_loss_weights():
+    """Unit data weights change nothing; weights concentrated on half the data tilt the ratio to it."""
+    data, sim, grid, _ = _spread_example()
+    a = ClassifierRatio("mlp", seed=1, stop="loss").fit(data, sim).log_ratio(grid)
+    b = ClassifierRatio("mlp", seed=1, stop="loss").fit(data, sim, weight=np.ones(len(data))).log_ratio(grid)
+    assert np.allclose(a, b, atol=0.05)
+    w = np.where(data[:, 0] > 0, 1.9, 0.1)
+    c = ClassifierRatio("mlp", seed=1, stop="loss").fit(data, sim, weight=w).log_ratio(np.array([[1.0, 0], [-1.0, 0]]))
+    assert c[0] - c[1] > 1.0
+
+
+def test_warm_start_needs_loss():
+    with pytest.raises(ValueError):
+        ClassifierRatio("mlp", warm_start=True)
