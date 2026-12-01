@@ -5,7 +5,7 @@ workflow/diagnostics.smk).
 
 Per example and ratio (bal, exact), each start against the default start on the same data (range over seeds):
 data ED, theta ED to the truth, energy distance between the two fitted populations (d_default; scaled by the
-true sds), the largest |difference of means| in units of the true sd, and the sd ratio start / default (smallest and
+true sds, over the parameters that vary in the truth; d_all: all parameters, scaled by the prior as theta ED is), the largest |difference of means| in units of the true sd, and the sd ratio start / default (smallest and
 largest over parameters), after half the sweeps and at the end. The start `rep` is the default start with another
 algorithm seed: its d_default is the Monte Carlo noise level. spread.png: fitted mean and sd of each
 parameter by start, seed 1, true values as lines."""
@@ -23,6 +23,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from cmc.metrics import energy_distance  # noqa: E402
+from cmc.models import make_model  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--res", required=True)
@@ -43,10 +44,12 @@ def rng_(x, p=3):
     return "--" if not x else (f"{min(x):.{p}f}" if len(x) == 1 else f"{min(x):.{p}f}-{max(x):.{p}f}")
 
 
-rows = ["| example | ratio | start | seeds | data ED | floor | theta ED | d_default | max mean shift / true sd (half) | (end) | "
-        "sd ratio to default (half) | (end) |", "|" + "---|" * 12]
+rows = ["| example | ratio | start | seeds | data ED | floor | theta ED | d_default | d_all | max mean shift / true sd (half) | (end) | "
+        "sd ratio to default (half) | (end) |", "|" + "---|" * 13]
 panels = []
 for e, ex in cfg["examples"].items():
+    mod = make_model(ex.get("kind", e), **ex["model"])
+    pscale = (mod.upper - mod.lower) / np.sqrt(12) if mod.lower is not None else mod.prior_sd
     for pre in ("exact", "bal"):
         meths = [m for m in ex["methods"] if m.startswith(pre + "_")]
         if not meths:
@@ -65,6 +68,7 @@ for e, ex in cfg["examples"].items():
                 q["th"].append(F["ed_theta"])
                 if m != pre + "_default":
                     q["dd"].append(energy_distance(r["pop"][:, k], d["pop"][:, k], scale=t[k]))
+                    q["da"].append(energy_distance(r["pop"], d["pop"], scale=pscale))
                 h, hd = r["history"], d["history"]
                 for key, i in (("half", len(h) // 2 - 1), ("end", None)):
                     src, srd = (F, d["final"]) if i is None else (h[i], hd[i])
@@ -72,7 +76,7 @@ for e, ex in cfg["examples"].items():
                     q["sr_" + key] += list((np.array(src["sd"]) / np.array(srd["sd"]))[k])
             if q:
                 rows.append(f"| {e} | {pre} | {m[len(pre) + 1:]} | {len(q['ed'])} | {rng_(q['ed'])} | {rng_(q['fl'])} | "
-                            f"{rng_(q['th'])} | {rng_(q['dd'])} | {rng_(q['dm_half'], 2)} | {rng_(q['dm_end'], 2)} | "
+                            f"{rng_(q['th'])} | {rng_(q['dd'])} | {rng_(q['da'])} | {rng_(q['dm_half'], 2)} | {rng_(q['dm_end'], 2)} | "
                             f"{rng_(q['sr_half'], 2)} | {rng_(q['sr_end'], 2)} |")
         panels.append((e, pre, meths))
 open(os.path.join(a.out, "report.md"), "w").write("\n".join(rows) + "\n")
