@@ -1,7 +1,7 @@
 # `stop: loss` on the v3 examples (config/stoploss.yaml, run 46615527341; results_stoploss/report/report.md)
 
 171 fits (19 examples, 3 seeds, arms mlp_loss, mlp_loss_bal, mlp_loss_warm), against the iter_mlp reruns in
-results_stability (identical data and seeds unless noted below). Second-half median data ED unless said.
+results_stability (same seeds; data equal to within floating-point rounding, 2e-15 relative, checked for all 57 files). Second-half median data ED unless said.
 
 - Synthetic examples: every arm lowers data ED (median) on every one whose plain fit was off the floor, typically
   3-10x; gene_n8000 and gene_n32000 were already at the floor. ESS after reweighting rises to 0.95-0.99
