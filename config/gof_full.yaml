@@ -1,0 +1,39 @@
+# Exact parametric bootstrap for the goodness-of-fit test (config/gof.yaml): each replicate data set (and
+# the observed data) refitted from the prior with the fit's own settings and number of sweeps, instead of
+# the warm-started short refit. Checks the calibration of the cheaper refit null on the examples where a
+# full refit fits in one Actions job (three well specified, one misspecified). Findings: notes/gof.md.
+results: results_gof_full
+seeds: [1, 2, 3]
+gof: {B: 39, refit_sweeps: fit, refit_init: prior, sim_mult: 4, n_folds: 5, workers: 4}
+examples:
+  growth_tracked:
+    kind: growth
+    model: {noise_sd: 0.1, design: tracked}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+  gene:
+    model: {capture: 0.3}
+    n_cells: 2000
+    holdout: [3, 6]
+    n_sweeps: 40
+  tf_sim:
+    kind: transfection
+    experiment: transfection
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+  growth_d005:
+    kind: growth
+    experiment: misspec
+    model: {noise_sd: 0.1, design: tracked}
+    generator: {kind: growth_depletion, model: {noise_sd: 0.1, design: tracked, delta: 0.005}}
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+methods:
+  iter_mlp: {kind: iterate, ratio: mlp}
+bayes: {}
+settings: {n_particles: 80000, n_reps: 4, n_fit: 32000, ess_frac: 0.5, shrink: 0.95, clip: 8.0, step: 1.0, threads: 2,
+  one_step_particles: 50000, n_truth: 20000, n_pop: 1000, rejuv: always, boot_workers: 4, save_particles: true}

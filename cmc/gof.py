@@ -24,7 +24,8 @@ Null distribution (parametric bootstrap, `bootstrap_test`). Simulate B replicate
 observed sizes (each block's cells drawn i.i.d. from P, as the data are assumed i.i.d. from the
 population). Each data set z (observed and replicates alike) goes through the same procedure:
   refit null:    P_z = `refit_sweeps` further sweeps of iterated CMC on z, started at P (same
-                 settings as the fit, fresh seed); T(z) = statistic(z, P_z)
+                 settings as the fit, fresh seed); T(z) = statistic(z, P_z). With refit_init="prior"
+                 the refit starts from the prior instead, like the fit (full parametric bootstrap)
   no-refit null: T(z) = statistic(z, P) (cheap; ignores that P was fitted to y but not to z, and
                  ignores CMC's own error and Monte Carlo noise)
 p-value = (1 + #{b : T(z_b) >= T(y)}) / (B + 1) (lower tail for ess).
@@ -139,7 +140,7 @@ def _one(i):
             t1 = time.time()
             s_i = replace(g["s"], n_sweeps=g["refit_sweeps"], seed=int(rng.integers(1 << 31)), avg_last=0,
                           step_decay=0.0)
-            r = iterate_blocks(g["model"], z, g["fit_blocks"], s_i, init_theta=g["theta_init"])
+            r = iterate_blocks(g["model"], z, g["fit_blocks"], s_i, init_theta=g["theta_init"] if g["refit_init"] == "fit" else None)
             out["refit"] = gof_statistics(g["model"], z, g["fit_blocks"], r["theta"], r["logw"], rng, g["s"],
                                           g["sim_mult"], g["n_folds"])
             N = s_i.n_particles
@@ -151,11 +152,13 @@ def _one(i):
 
 
 def bootstrap_test(model, data, fit_blocks, theta, logw=None, s: Settings | None = None, B=39, refit_sweeps=10,
-                   sim_mult=4, n_folds=5, seed=0, workers=1, threads=1):
+                   sim_mult=4, n_folds=5, seed=0, workers=1, threads=1, refit_init="fit"):
     """Parametric-bootstrap goodness-of-fit test of the fitted population (theta, logw) to `data`.
     Returns the observed statistics, the B replicate statistics and p-values for each null
     ("norefit" always; "refit" when refit_sweeps > 0). s: the fit's Settings (used by the classifier
-    and, with n_sweeps = refit_sweeps, by the refits)."""
+    and, with n_sweeps = refit_sweeps, by the refits). refit_init: "fit" (warm start at the fitted particles)
+    or "prior" (a full refit from the prior, as the fit itself: the exact parametric bootstrap when
+    refit_sweeps equals the fit's sweeps)."""
     s = s or Settings(ratio="mlp")
     rng = np.random.default_rng([seed, 104729])
     theta = np.asarray(theta, float)
@@ -165,7 +168,7 @@ def bootstrap_test(model, data, fit_blocks, theta, logw=None, s: Settings | None
     _G.clear()
     _G.update(model=model, datasets=datasets, fit_blocks=list(fit_blocks), theta=theta, logw=logw,
               theta_init=theta_init, s=s, refit_sweeps=int(refit_sweeps), sim_mult=sim_mult, n_folds=n_folds,
-              seed=seed, threads=threads)
+              seed=seed, threads=threads, refit_init=refit_init)
     if workers > 1:
         import multiprocessing as mp
         from concurrent.futures import ProcessPoolExecutor
@@ -176,7 +179,7 @@ def bootstrap_test(model, data, fit_blocks, theta, logw=None, s: Settings | None
         res = [_one(i) for i in range(B + 1)]
     _G.clear()
     nulls = ["norefit"] + (["refit"] if refit_sweeps > 0 else [])
-    out = dict(B=B, refit_sweeps=int(refit_sweeps), sim_mult=sim_mult, n_folds=n_folds, observed={}, null={},
+    out = dict(B=B, refit_sweeps=int(refit_sweeps), refit_init=refit_init, sim_mult=sim_mult, n_folds=n_folds, observed={}, null={},
                p={}, runs=res)
     for nl in nulls:
         out["observed"][nl] = {k: res[0][nl][k] for k in STATS}

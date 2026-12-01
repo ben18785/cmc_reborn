@@ -47,3 +47,13 @@ def test_bootstrap_test_runs_both_nulls():
         assert len(out["null"][nl]["auc"]) == 3
         assert all(0.25 <= v <= 1.0 for v in out["p"][nl].values())
     assert len(out["runs"][0]["refit_history"]) == 1
+
+
+def test_bootstrap_test_full_refit_from_prior():
+    model = ScalarGaussian()
+    rng = np.random.default_rng(4)
+    data = make_snapshot_data(model, 300, rng)
+    s = Settings(ratio="logistic2", n_particles=2000, n_fit=500, n_reps=1)
+    out = bootstrap_test(model, data, [0], model.sample_population(2000, rng), None, s, B=2, refit_sweeps=2,
+                         sim_mult=2, n_folds=2, seed=5, refit_init="prior")
+    assert out["refit_init"] == "prior" and len(out["runs"][1]["refit_history"]) == 2
