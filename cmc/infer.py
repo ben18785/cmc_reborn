@@ -24,11 +24,11 @@ Bounded ratio (Settings.ratio_alpha = a > 0)
     is exactly the EM algorithm for the mixture  a p + (1 - a) sum_i w_i k_i  with the first
     component (the data's own density) held fixed at weight a: E-step responsibilities
     (1 - a) w_i k_i(y) / (a p(y) + (1 - a) q_w(y)), M-step averaging them over the data and
-    renormalising over the free components. Its fixed points (in the large-particle limit) are
-    therefore the maximisers over populations G of
+    renormalising over the free components. Its target (large-particle limit, exact multiplier,
+    started from full support) is therefore the maximiser over populations G of
         L_a(G) = E_p log(a p + (1 - a) q_G)  <=>  minimise KL(p || a p + (1 - a) q_G),
     a concave problem in G (the KKT conditions are E[r_a | theta] = const on the support of G and
-    <= const off it), each iteration increases L_a. a -> 0 gives E_p log q_G: the NPMLE. If the model
+    <= const off it); no iteration decreases L_a. a -> 0 gives E_p log q_G: the NPMLE. If the model
     is correct (some G* with q_G* = p), r = 1 => r_a = 1, so G* is a fixed point and the global
     maximiser for every a (KL = 0 iff q_G = p): the target is unchanged. If it is wrong, the target is
     the population whose pushforward best covers the data after a fraction a of the data has been

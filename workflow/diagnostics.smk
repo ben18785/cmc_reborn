@@ -106,4 +106,9 @@ rule ratio_report:
     conda:
         ENV
     shell:
-        "python workflow/scripts/ratio_report.py --res results_ratio --config {input.cfg} --out results_ratio/report"
+        "python workflow/scripts/ratio_report.py --res results_ratio --config {input.cfg} --out results_ratio/report "
+        "--refs tf_sim='results_tfdiag/fits/tf_sim/iter_exact_seed*.json' "
+        "tf_egfp='results_tfdiag/fits/tf_egfp/iter_exact_seed*.json' "
+        "tf_d2egfp='results_tfdiag/fits/tf_d2egfp/iter_exact_seed*.json' "
+        "growth_d005='results_misspec/fits/growth_d005/npmle_seed*.json' "
+        "bd_b4='results_misspec/fits/bd_b4/npmle_seed*.json'"
