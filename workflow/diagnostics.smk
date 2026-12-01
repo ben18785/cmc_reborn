@@ -18,7 +18,7 @@ rule all_diagnostics:
         "results_tfdiag/figures/tf_fit_vs_data.png",
         "results_stability/report/stability.md",
         "results_misspec/report/report.md",
-        "results_gof/report/gof.md",
+        expand("{res}/report/gof.md", res=["results_gof", "results_gof_k40", "results_gof_full"]),
 
 
 # per round: data ED per sweep and its swing, theta ED, ESS after reweighting, clipped fraction
@@ -94,16 +94,20 @@ rule misspec_report:
         "--out results_misspec/report"
 
 
-# goodness-of-fit test (config/gof.yaml, branch feat-gof): observed statistic against its bootstrap nulls
+# goodness-of-fit test (branch feat-gof; notes/gof.md): observed statistic against its bootstrap nulls.
+# results_gof (config/gof.yaml: warm-started refit, 10 sweeps), results_gof_k40 (40 sweeps), results_gof_full
+# (full refit from the prior)
 rule gof_report:
     input:
         code=["workflow/scripts/gof_report.py"],
-        cfg="config/gof.yaml",
+        cfg=lambda w: "config/" + w.res.replace("results_", "") + ".yaml",
     output:
-        "results_gof/report/gof.md",
-        "results_gof/report/gof_auc.png",
-        "results_gof/report/gof_ess.png",
+        "{res}/report/gof.md",
+        "{res}/report/gof_auc.png",
+        "{res}/report/gof_ess.png",
+    wildcard_constraints:
+        res="results_gof[a-z0-9_]*",
     conda:
         ENV
     shell:
-        "python workflow/scripts/gof_report.py --res results_gof --config {input.cfg} --out results_gof/report"
+        "python workflow/scripts/gof_report.py --res {wildcards.res} --config {input.cfg} --out {wildcards.res}/report"

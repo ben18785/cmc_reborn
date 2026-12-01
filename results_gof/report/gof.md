@@ -65,3 +65,26 @@ observed statistic before and after the warm-started refit.
 | bd_b4 | 0.553 | 0.501 | 0.932 | 0.930 |
 | tf_egfp | 0.545 | 0.499 | 0.942 | 0.930 |
 | tf_d2egfp | 0.578 | 0.500 | 0.994 | 0.990 |
+
+Well-specified AUC p-values (refit null):
+
+| fits | mean | median | min | KS p against U(0,1) |
+|---|---|---|---|---|
+| 15 | 0.54 | 0.50 | 0.025 | 0.227 |
+
+Run time (minutes, range over seeds; 4 worker processes, one BLAS thread each). one refit / one statistic:
+mean time of a single data set's refit plus its statistic, and of the statistic alone.
+
+| example | fit | test | fit + test | one refit | one statistic |
+|---|---|---|---|---|---|
+| linear | 10-21 | 47-106 | 57-127 | 6.9 | 0.58 |
+| growth_tracked | 4-6 | 7-9 | 11-15 | 0.7 | 0.05 |
+| gene | 3-7 | 16-35 | 20-42 | 2.5 | 0.19 |
+| bd_ssa_tracked | 29-41 | 27-43 | 56-84 | 3.5 | 0.09 |
+| tf_sim | 3-6 | 3-7 | 6-13 | 0.5 | 0.05 |
+| growth_d005 | 10-11 | 13-13 | 23-24 | 1.2 | 0.09 |
+| growth_d02 | 4-7 | 5-11 | 9-18 | 0.7 | 0.06 |
+| bd_b2 | 44-46 | 43-44 | 87-90 | 4.1 | 0.11 |
+| bd_b4 | 35-50 | 29-44 | 64-94 | 3.5 | 0.09 |
+| tf_egfp | 14-20 | 5-8 | 20-27 | 0.6 | 0.06 |
+| tf_d2egfp | 9-18 | 4-8 | 13-26 | 0.5 | 0.05 |

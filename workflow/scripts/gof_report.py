@@ -88,6 +88,42 @@ for e in examples:
              f"{np.mean([np.median(r['null']['norefit']['auc']) for r in rr]):.3f} | "
              f"{np.mean([r['observed']['refit']['auc'] for r in rr]):.3f} | "
              f"{np.mean([r['observed']['norefit']['auc'] for r in rr]):.3f} |")
+# p-values of the well-specified fits (few, and dependent within an example), KS distance to uniform
+from scipy.stats import kstest  # noqa: E402
+
+ws = [k for k in runs if group(cfg["examples"][k[0]]) == "well specified"]
+pv = np.array([runs[k]["p"]["refit"]["auc"] for k in ws])
+L += ["", "Well-specified AUC p-values (refit null):", "", "| fits | mean | median | min | KS p against U(0,1) |",
+      "|---|---|---|---|---|",
+      f"| {len(pv)} | {pv.mean():.2f} | {np.median(pv):.2f} | {pv.min():.3f} | {kstest(pv, 'uniform').pvalue:.3f} |"]
+
+if any(r.get("refit_init") == "prior" for r in runs.values()):
+    # with a full refit null the reported fit is itself a draw from the same procedure: test it directly
+    L += ["", "The fit as reported (statistic of the original fit, no refit) against the full-refit null, AUC:", "",
+          "| example | p, seeds in order | rejected |", "|---|---|---|"]
+    for e in examples:
+        pp = []
+        for s in cfg["seeds"]:
+            r = runs[(e, s)]
+            t = np.array(r["null"]["refit"]["auc"])
+            pp.append((1 + np.sum(t >= r["observed"]["norefit"]["auc"])) / (len(t) + 1))
+        L.append(f"| {e} | {', '.join(f'{x:.3f}' for x in pp)} | {sum(x <= 0.05 for x in pp)}/{len(pp)} |")
+
+
+def rg(v):
+    return f"{min(v):.0f}-{max(v):.0f}"
+
+
+L += ["", "Run time (minutes, range over seeds; 4 worker processes, one BLAS thread each). one refit / one statistic:",
+      "mean time of a single data set's refit plus its statistic, and of the statistic alone.", "",
+      "| example | fit | test | fit + test | one refit | one statistic |", "|---|---|---|---|---|---|"]
+for e in examples:
+    rr = [runs[(e, s)] for s in cfg["seeds"] if (e, s) in runs]
+    L.append(f"| {e} | {rg([r['fit_seconds'] / 60 for r in rr])} | {rg([r['seconds'] / 60 for r in rr])} | "
+             f"{rg([(r['fit_seconds'] + r['seconds']) / 60 for r in rr])} | "
+             f"{np.mean([x['seconds_refit'] for r in rr for x in r['runs']]) / 60:.1f} | "
+             f"{np.mean([x['seconds_norefit'] for r in rr for x in r['runs']]) / 60:.2f} |")
+
 open(os.path.join(a.out, "gof.md"), "w").write("\n".join(L) + "\n")
 
 COL = {"refit": "#2a78d6", "norefit": "#eb6834"}
@@ -108,7 +144,7 @@ for st, name in [("auc", "held-out AUC"), ("ess", "ESS fraction of one reweighti
                            label=LAB[nl] if s == cfg["seeds"][0] else None)
                 ax.scatter(s + dx, r["observed"][nl][st], s=45, marker="D", color="#0b0b0b",
                            facecolor="#0b0b0b" if nl == "refit" else "white", zorder=3,
-                           label=("observed (refit / no refit)" if nl == "refit" else None)
+                           label=("observed (filled: refit; open: no refit)" if nl == "refit" else None)
                            if s == cfg["seeds"][0] else None)
             ax.text(s, 1.02, f"p={r['p']['refit'][st]:.2f}", transform=ax.get_xaxis_transform(), ha="center",
                     fontsize=7, color="#52514e")
@@ -118,12 +154,18 @@ for st, name in [("auc", "held-out AUC"), ("ess", "ESS fraction of one reweighti
         ax.spines[["top", "right"]].set_visible(False)
         if st == "ess":
             ax.set_yscale("log")
+            fmt = matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}")
+            ax.yaxis.set_major_formatter(fmt)
+            lo, hi = ax.get_ylim()
+            ax.yaxis.set_minor_formatter(fmt if lo > 0.2 else matplotlib.ticker.NullFormatter())
+            ax.tick_params(axis="y", which="both", labelsize=7)
     for ax in list(axs.flat)[len(examples):]:
         ax.axis("off")
     h, lab = axs.flat[0].get_legend_handles_labels()
-    fig.legend(h, lab, loc="lower right", fontsize=8, frameon=False)
+    fig.legend(h, lab, loc="upper center", bbox_to_anchor=(0.5, 0.0), ncol=3, fontsize=8,
+               frameon=False)
     fig.supylabel(name, fontsize=9)
     fig.tight_layout()
-    fig.savefig(os.path.join(a.out, f"gof_{st}.png"), dpi=130)
+    fig.savefig(os.path.join(a.out, f"gof_{st}.png"), dpi=130, bbox_inches="tight")
     plt.close(fig)
 print("\n".join(L))

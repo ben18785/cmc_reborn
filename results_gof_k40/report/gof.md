@@ -40,3 +40,20 @@ observed statistic before and after the warm-started refit.
 | bd_ssa_tracked | 0.528 | 0.501 | 0.539 | 0.551 |
 | tf_sim | 0.570 | 0.500 | 0.579 | 0.553 |
 | bd_b2 | 0.516 | 0.499 | 0.686 | 0.705 |
+
+Well-specified AUC p-values (refit null):
+
+| fits | mean | median | min | KS p against U(0,1) |
+|---|---|---|---|---|
+| 12 | 0.32 | 0.33 | 0.025 | 0.125 |
+
+Run time (minutes, range over seeds; 4 worker processes, one BLAS thread each). one refit / one statistic:
+mean time of a single data set's refit plus its statistic, and of the statistic alone.
+
+| example | fit | test | fit + test | one refit | one statistic |
+|---|---|---|---|---|---|
+| growth_tracked | 4-6 | 22-31 | 26-36 | 2.4 | 0.05 |
+| gene | 5-7 | 83-125 | 89-132 | 9.5 | 0.20 |
+| bd_ssa_tracked | 29-40 | 104-188 | 133-227 | 14.5 | 0.09 |
+| tf_sim | 6-6 | 22-24 | 28-30 | 2.2 | 0.05 |
+| bd_b2 | 36-47 | 122-167 | 158-214 | 14.8 | 0.10 |
