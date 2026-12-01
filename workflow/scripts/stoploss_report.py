@@ -17,7 +17,7 @@ import yaml
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--res", required=True)
-ap.add_argument("--base", default="results_stability")
+ap.add_argument("--base", nargs="+", default=["results_stability"])
 ap.add_argument("--arms", default="iter_mlp,mlp_loss,mlp_loss_bal,mlp_loss_warm")
 ap.add_argument("--config", required=True)
 ap.add_argument("--out", required=True)
@@ -26,7 +26,7 @@ os.makedirs(a.out, exist_ok=True)
 cfg = yaml.safe_load(open(a.config))
 arms = a.arms.split(",")
 runs = defaultdict(list)
-for d in dict.fromkeys((a.base, a.res)):
+for d in dict.fromkeys((*a.base, a.res)):
     for f in sorted(glob.glob(os.path.join(d, "fits", "*", "*_seed*.json"))):
         r = json.load(open(f))
         if r["method"] in arms and r["example"] in cfg["examples"]:
@@ -51,11 +51,11 @@ for e in cfg["examples"]:
             ed.append(float(np.mean(F["ed_fit"])))
             fl.append(float(np.nanmean(F["floor_fit"])))
             th.append(F.get("ed_theta"))
-            if F.get("truth_sd"):
+            if F.get("truth_sd") and F.get("sd"):
                 t = np.array(F["truth_sd"])
                 k = t > 1e-3  # parameters fixed in the generating population have no ratio
                 sdr.append(float(np.mean(np.array(F["sd"])[k] / t[k])))
-            mins.append(F["seconds"] / 60)
+            mins.append(F["seconds"] / 60 if F.get("seconds") is not None else None)
             h = [x for x in r["history"] if x.get("ed_fit_mean") is not None]
             h = h[len(h) // 2:]
             md.append(float(np.median([x["ed_fit_mean"] for x in h])) if h else None)

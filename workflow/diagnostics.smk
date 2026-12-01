@@ -137,3 +137,34 @@ rule smalln_report:
     shell:
         "PYTHONPATH=. python workflow/scripts/stoploss_report.py --res results_smalln --base results_smalln "
         "--config {input.cfg} --arms iter_exact,iter_mlp,mlp_loss,mlp_loss_bal --out results_smalln/report"
+
+
+# regularising the exact update through the jitter (config/regular.yaml, branch stop-loss)
+rule regular_report:
+    input:
+        code=CODE + ["workflow/scripts/stoploss_report.py"],
+        cfg="config/regular.yaml",
+    output:
+        "results_regular/report/report.md",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/stoploss_report.py --res results_regular --base results_regular "
+        "--config {input.cfg} --arms exact_s95,exact_s80,exact_s50,exact_s00,exact_s95_truth,bal_s95,bal_s50 "
+        "--out results_regular/report"
+
+
+# loss stopping + balance, fallback on and off, misspecified and real data (config/fallback.yaml)
+rule fallback_report:
+    input:
+        code=CODE + ["workflow/scripts/stoploss_report.py"],
+        cfg="config/fallback.yaml",
+    output:
+        "results_fallback/report/report.md",
+    conda:
+        ENV
+    shell:
+        "PYTHONPATH=. python workflow/scripts/stoploss_report.py --res results_fallback "
+        "--base results_misspec results_stability results_tfdiag7 results_stoploss --config {input.cfg} "
+        "--arms iter_mlp,sa_rc10_growth,sa_rc10_bd,iter_mlp_sa_rc10,iter_mlp_sa_rc10x,mlp_loss_bal,bal,"
+        "bal_sa_rc10_growth,bal_sa_rc10_bd,bal_sa_rc10_tf,bal_sa_rc10_tfssa,npmle --out results_fallback/report"

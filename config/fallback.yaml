@@ -1,0 +1,224 @@
+# Loss stopping + balance with the fallback (SA + coarsening c = 0.1) on and off, on misspecified and real data
+# (branch stop-loss; notes/stoploss.md). Baselines, not rerun: results_misspec (iter_mlp, sa_rc10_*, npmle),
+# results_stability (iter_mlp), results_tfdiag7 (iter_mlp_sa_rc10, iter_mlp_sa_rc10x), results_stoploss (mlp_loss_bal).
+# The schedules are the baselines'.
+results: results_fallback
+seeds:
+- 1
+- 2
+- 3
+examples:
+  growth_d0:
+    kind: growth
+    experiment: misspec
+    model:
+      noise_sd: 0.1
+      design: tracked
+    generator:
+      kind: growth_depletion
+      model:
+        noise_sd: 0.1
+        design: tracked
+        delta: 0.0
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - bal
+    - bal_sa_rc10_growth
+  growth_d005:
+    kind: growth
+    experiment: misspec
+    model:
+      noise_sd: 0.1
+      design: tracked
+    generator:
+      kind: growth_depletion
+      model:
+        noise_sd: 0.1
+        design: tracked
+        delta: 0.005
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - bal
+    - bal_sa_rc10_growth
+  growth_d02:
+    kind: growth
+    experiment: misspec
+    model:
+      noise_sd: 0.1
+      design: tracked
+    generator:
+      kind: growth_depletion
+      model:
+        noise_sd: 0.1
+        design: tracked
+        delta: 0.02
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - bal
+    - bal_sa_rc10_growth
+  bd_b1:
+    kind: bd_ssa
+    experiment: misspec
+    model:
+      design: tracked
+    generator:
+      kind: bd_burst
+      model:
+        design: tracked
+        burst: 1
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - bal
+    - bal_sa_rc10_bd
+  bd_b2:
+    kind: bd_ssa
+    experiment: misspec
+    model:
+      design: tracked
+    generator:
+      kind: bd_burst
+      model:
+        design: tracked
+        burst: 2
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - bal
+    - bal_sa_rc10_bd
+  bd_b4:
+    kind: bd_ssa
+    experiment: misspec
+    model:
+      design: tracked
+    generator:
+      kind: bd_burst
+      model:
+        design: tracked
+        burst: 4
+    n_cells: 2000
+    holdout: []
+    n_sweeps: 160
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - bal
+    - bal_sa_rc10_bd
+  tf_egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - bal_sa_rc10_tf
+  tf_d2egfp:
+    kind: transfection
+    experiment: transfection
+    data_tracks: data/transfection/d2eGFP.csv
+    model: {}
+    n_cells: 2923
+    holdout: []
+    n_sweeps: 150
+    methods:
+    - bal_sa_rc10_tf
+  tf_ssa_egfp:
+    kind: transfection_ssa
+    experiment: transfection
+    data_tracks: data/transfection/eGFP.csv
+    model: {}
+    n_cells: 2565
+    holdout: []
+    n_sweeps: 100
+    settings:
+      n_particles: 20000
+      n_fit: 16000
+      n_reps: 2
+    methods:
+    - bal_sa_rc10_tfssa
+methods:
+  bal:
+    kind: iterate
+    ratio: mlp
+    settings:
+      stop: loss
+      balance: true
+  bal_sa_rc10_growth:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 240
+    settings:
+      step_decay: 0.7
+      step_burn: 120
+      avg_last: 120
+      coarsen_rel: 0.1
+      stop: loss
+      balance: true
+  bal_sa_rc10_bd:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 320
+    settings:
+      step_decay: 0.7
+      step_burn: 160
+      avg_last: 160
+      coarsen_rel: 0.1
+      stop: loss
+      balance: true
+  bal_sa_rc10_tf:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 300
+    settings:
+      step_decay: 0.7
+      step_burn: 30
+      avg_last: 100
+      coarsen_rel: 0.1
+      stop: loss
+      balance: true
+  bal_sa_rc10_tfssa:
+    kind: iterate
+    ratio: mlp
+    n_sweeps: 200
+    settings:
+      step_decay: 0.7
+      step_burn: 100
+      avg_last: 100
+      coarsen_rel: 0.1
+      stop: loss
+      balance: true
+bayes: {}
+settings:
+  n_particles: 80000
+  n_reps: 4
+  n_fit: 32000
+  ess_frac: 0.5
+  shrink: 0.95
+  clip: 8.0
+  step: 1.0
+  threads: 2
+  one_step_particles: 50000
+  n_truth: 20000
+  n_pop: 1000
+  rejuv: always
+  boot_workers: 4

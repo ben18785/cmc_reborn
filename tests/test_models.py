@@ -223,3 +223,13 @@ def test_gene_cross_log_lik_matches_log_lik():
     lat = m.latent(th)[:, cols]
     ref = np.array([[m.log_lik(lat[i], y[c]) for c in range(5)] for i in range(6)])
     assert np.allclose(m.cross_log_lik(th, cols, y), ref)
+
+
+def test_gene_bimodal_population():
+    from cmc.models import make_model
+    m = make_model("gene", capture=0.3, pop="bimodal")
+    th = m.sample_population(4000, np.random.default_rng(0))
+    c = th[:, 0] - m.pop_mean[0]
+    assert abs(c.mean()) < 0.06 and abs(c.std() - np.sqrt(0.3**2 + 0.7**2)) < 0.05
+    assert np.mean(np.abs(c) < 0.15) < 0.08  # a gap between the modes
+    assert np.all((th >= m.lower) & (th <= m.upper))

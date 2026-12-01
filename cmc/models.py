@@ -369,7 +369,11 @@ class GeneExpression(Model):
     three genes on the same cells at one time. Transcription rates are
     correlated across genes within a cell (shared extrinsic factor)."""
 
-    def __init__(self, times=(0.5, 1, 2, 3, 4, 6, 8, 12), capture=0.3, corr=0.6):
+    def __init__(self, times=(0.5, 1, 2, 3, 4, 6, 8, 12), capture=0.3, corr=0.6, pop="gauss"):
+        # pop "bimodal": two equal subpopulations, log transcription rates shifted by +/- 0.7, gene 3's mean
+        # rate 40 rather than 80 so that the population stays inside the prior box (truth only)
+        assert pop in ("gauss", "bimodal")
+        self.pop = pop
         lower = np.log([1.0, 1.0, 1.0, 0.05, 0.05, 0.05])
         upper = np.log([300.0, 300.0, 300.0, 2.0, 2.0, 2.0])
         blocks = [np.array([3 * k, 3 * k + 1, 3 * k + 2]) for k in range(len(times))]
@@ -385,7 +389,7 @@ class GeneExpression(Model):
         )
         self.times = np.asarray(times, float)
         self.capture = capture
-        self.pop_mean = np.log([40.0, 20.0, 80.0, 0.3, 0.5, 0.2])
+        self.pop_mean = np.log([40.0, 20.0, 40.0 if pop == "bimodal" else 80.0, 0.3, 0.5, 0.2])
         sds = np.array([0.3, 0.3, 0.3, 0.2, 0.2, 0.2])
         C = np.eye(6)
         C[:3, :3] = corr + (1 - corr) * np.eye(3)
@@ -411,7 +415,10 @@ class GeneExpression(Model):
         return np.log(lam) @ y.T - lam.sum(1)[:, None] - gammaln(y + 1).sum(1)[None, :]
 
     def sample_population(self, n, rng):
-        return rng.multivariate_normal(self.pop_mean, self.pop_cov, size=n)
+        th = rng.multivariate_normal(self.pop_mean, self.pop_cov, size=n)
+        if self.pop == "bimodal":
+            th[:, :3] += 0.7 * rng.choice([-1.0, 1.0], size=n)[:, None]
+        return th
 
 
 # --------------------------------------------------------------------------

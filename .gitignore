@@ -15,3 +15,9 @@ results_stoploss/fits/**/*.npz
 results_smalln/data/
 results_smalln/external/
 results_smalln/fits/**/*.npz
+results_regular/data/
+results_regular/external/
+results_regular/fits/**/*.npz
+results_fallback/data/
+results_fallback/external/
+results_fallback/fits/**/*.npz

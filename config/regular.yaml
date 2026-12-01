@@ -1,0 +1,169 @@
+# Regularising the exact update (branch stop-loss; notes/smalln.md). The exact update is too wide at small n. The
+# Liu-West jitter (Settings.shrink = a) keeps the mean and covariance: a near 1 aims at the NPMLE, a = 0 refits a
+# Gaussian at every update. Arms: exact ratio with a = 0.95, 0.8, 0.5, 0; exact_s95_truth starts at the true
+# population (is the excess width a fixed point or slow convergence from the wide start?); bal_*: classifier with
+# loss stopping and balance. gene's true population is Gaussian, so the bimodal variant is the fair test.
+results: results_regular
+seeds:
+- 1
+- 2
+- 3
+examples:
+  gene_gauss_n50:
+    kind: gene
+    experiment: scale_n
+    model:
+      capture: 0.3
+      pop: gauss
+    n_cells: 50
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - exact_s95
+    - exact_s80
+    - exact_s50
+    - exact_s00
+    - exact_s95_truth
+    - bal_s95
+    - bal_s50
+  gene_gauss_n300:
+    kind: gene
+    experiment: scale_n
+    model:
+      capture: 0.3
+      pop: gauss
+    n_cells: 300
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - exact_s95
+    - exact_s80
+    - exact_s50
+    - exact_s00
+    - exact_s95_truth
+    - bal_s95
+    - bal_s50
+  gene_gauss_n1000:
+    kind: gene
+    experiment: scale_n
+    model:
+      capture: 0.3
+      pop: gauss
+    n_cells: 1000
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - exact_s95
+    - exact_s80
+    - exact_s50
+    - exact_s00
+    - exact_s95_truth
+    - bal_s95
+    - bal_s50
+  gene_bimodal_n50:
+    kind: gene
+    experiment: scale_n
+    model:
+      capture: 0.3
+      pop: bimodal
+    n_cells: 50
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - exact_s95
+    - exact_s80
+    - exact_s50
+    - exact_s00
+    - exact_s95_truth
+    - bal_s95
+    - bal_s50
+  gene_bimodal_n300:
+    kind: gene
+    experiment: scale_n
+    model:
+      capture: 0.3
+      pop: bimodal
+    n_cells: 300
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - exact_s95
+    - exact_s80
+    - exact_s50
+    - exact_s00
+    - exact_s95_truth
+    - bal_s95
+    - bal_s50
+  gene_bimodal_n1000:
+    kind: gene
+    experiment: scale_n
+    model:
+      capture: 0.3
+      pop: bimodal
+    n_cells: 1000
+    holdout: []
+    n_sweeps: 120
+    methods:
+    - exact_s95
+    - exact_s80
+    - exact_s50
+    - exact_s00
+    - exact_s95_truth
+    - bal_s95
+    - bal_s50
+methods:
+  exact_s95:
+    kind: iterate
+    ratio: exact
+    settings:
+      shrink: 0.95
+  exact_s80:
+    kind: iterate
+    ratio: exact
+    settings:
+      shrink: 0.8
+  exact_s50:
+    kind: iterate
+    ratio: exact
+    settings:
+      shrink: 0.5
+  exact_s00:
+    kind: iterate
+    ratio: exact
+    settings:
+      shrink: 0.0
+  exact_s95_truth:
+    kind: iterate
+    ratio: exact
+    init: truth
+    settings:
+      shrink: 0.95
+  bal_s95:
+    kind: iterate
+    ratio: mlp
+    settings:
+      shrink: 0.95
+      stop: loss
+      balance: true
+  bal_s50:
+    kind: iterate
+    ratio: mlp
+    settings:
+      shrink: 0.5
+      stop: loss
+      balance: true
+bayes: {}
+settings:
+  n_particles: 80000
+  n_reps: 4
+  n_fit: 32000
+  ess_frac: 0.5
+  shrink: 0.95
+  clip: 8.0
+  step: 1.0
+  threads: 2
+  one_step_particles: 50000
+  n_truth: 20000
+  n_pop: 1000
+  rejuv: always
+  boot_workers: 4
