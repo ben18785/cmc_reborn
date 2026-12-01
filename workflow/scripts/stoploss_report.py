@@ -2,8 +2,8 @@
 
     python workflow/scripts/stoploss_report.py --res results_stoploss --config config/stoploss.yaml --out DIR
 
-report.md, per example and arm (range over seeds): final data ED, floor, final theta ED (synthetic data),
-fitted over true sd (mean over parameters, synthetic data), sd of log data ED and median ESS fraction and
+report.md, per example and arm (range over seeds): final data ED, its median over the second half of the sweeps, floor, final theta ED (synthetic data),
+fitted over true sd (mean over the parameters that vary, synthetic data), sd of log data ED and median ESS fraction and
 clipped fraction over the second half of the sweeps (as workflow/scripts/stability.py), minutes. The
 v3 iter_mlp rows are the results_stability reruns (which carry the per-sweep diagnostics)."""
 import argparse
@@ -38,29 +38,32 @@ def rng_(x, p=3):
     return "--" if not x else f"{min(x):.{p}f}-{max(x):.{p}f}"
 
 
-rows = ["| example | arm | seeds | data ED | floor | theta ED | fitted/true sd | sd log ED | ESS fraction | clipped | minutes |",
-        "|" + "---|" * 11]
+rows = ["| example | arm | seeds | data ED | 2nd-half median ED | floor | theta ED | fitted/true sd | sd log ED | ESS fraction | clipped | minutes |",
+        "|" + "---|" * 12]
 for e in cfg["examples"]:
     for m in arms:
         rs = runs.get((e, m), [])
         if not rs:
             continue
-        ed, fl, th, sdr, sl, es, cl, mins = ([] for _ in range(8))
+        ed, fl, th, sdr, sl, es, cl, mins, md = ([] for _ in range(9))
         for r in rs:
             F = r["final"]
             ed.append(float(np.mean(F["ed_fit"])))
             fl.append(float(np.nanmean(F["floor_fit"])))
             th.append(F.get("ed_theta"))
             if F.get("truth_sd"):
-                sdr.append(float(np.mean(np.array(F["sd"]) / np.array(F["truth_sd"]))))
+                t = np.array(F["truth_sd"])
+                k = t > 1e-3  # parameters fixed in the generating population have no ratio
+                sdr.append(float(np.mean(np.array(F["sd"])[k] / t[k])))
             mins.append(F["seconds"] / 60)
             h = [x for x in r["history"] if x.get("ed_fit_mean") is not None]
             h = h[len(h) // 2:]
+            md.append(float(np.median([x["ed_fit_mean"] for x in h])) if h else None)
             if len(h) > 4 and "ess_pre_min" in h[-1]:
                 sl.append(float(np.std(np.log([x["ed_fit_mean"] for x in h]))))
                 es.append(float(np.median([x["ess_pre_min"] for x in h])) / r["settings"]["n_particles"])
                 cl.append(float(np.median([x["frac_clip"] for x in h])))
-        rows.append(f"| {e} | {m} | {len(rs)} | {rng_(ed)} | {rng_(fl)} | {rng_(th)} | {rng_(sdr, 2)} | {rng_(sl, 2)} | "
+        rows.append(f"| {e} | {m} | {len(rs)} | {rng_(ed)} | {rng_(md)} | {rng_(fl)} | {rng_(th)} | {rng_(sdr, 2)} | {rng_(sl, 2)} | "
                     f"{rng_(es, 2)} | {rng_(cl)} | {rng_(mins, 0)} |")
 open(os.path.join(a.out, "report.md"), "w").write("\n".join(rows) + "\n")
 print("\n".join(rows))
